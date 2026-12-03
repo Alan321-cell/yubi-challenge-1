@@ -1,3 +1,297 @@
-"""Deterministic coupon and amortization schedule generation (implemented in Stage 1)."""
+"""Deterministic coupon schedule generation with stub, EOM, and ex-coupon support."""
 
 from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from enum import IntEnum, StrEnum
+
+from bondengine.conventions.business_day import (
+    BusinessDayConvention,
+    adjust_business_day,
+    shift_business_days,
+)
+from bondengine.conventions.calendars import (
+    WEEKEND_ONLY,
+    HolidayCalendar,
+    validate_supported_date,
+)
+from bondengine.conventions.daycount import add_months, is_last_day_of_month
+from bondengine.errors import ScheduleError, ValidationError
+
+
+class Frequency(IntEnum):
+    """Coupon payment frequency per year (0 denotes zero-coupon / bullet at maturity)."""
+
+    ZERO = 0
+    ANNUAL = 1
+    SEMI_ANNUAL = 2
+    QUARTERLY = 4
+    MONTHLY = 12
+
+    @classmethod
+    def parse(cls, raw: str | int) -> Frequency:
+        """Parse integer or canonical string frequency."""
+        if isinstance(raw, int) and not isinstance(raw, bool):
+            mapping = {0: cls.ZERO, 1: cls.ANNUAL, 2: cls.SEMI_ANNUAL, 4: cls.QUARTERLY, 12: cls.MONTHLY}
+            if raw not in mapping:
+                raise ValidationError(f"Unsupported payment frequency: {raw!r}")
+            return mapping[raw]
+        if isinstance(raw, str):
+            norm = raw.strip().upper().replace("-", "_").replace(" ", "_")
+            str_map = {
+                "ZERO": cls.ZERO,
+                "ZERO_COUPON": cls.ZERO,
+                "AT_MATURITY": cls.ZERO,
+                "ANNUAL": cls.ANNUAL,
+                "SEMI_ANNUAL": cls.SEMI_ANNUAL,
+                "SEMIANNUAL": cls.SEMI_ANNUAL,
+                "QUARTERLY": cls.QUARTERLY,
+                "MONTHLY": cls.MONTHLY,
+            }
+            if norm not in str_map:
+                raise ValidationError(f"Unsupported payment frequency: {raw!r}")
+            return str_map[norm]
+        raise ValidationError(f"Unsupported payment frequency type: {raw!r}")
+
+    @property
+    def step_months(self) -> int:
+        """Return months per regular coupon period (0 for ZERO)."""
+        if self == Frequency.ZERO:
+            return 0
+        return 12 // int(self)
+
+
+class StubDirection(StrEnum):
+    """Direction for regular coupon schedule stepping."""
+
+    BACKWARD = "BACKWARD"
+    FORWARD = "FORWARD"
+
+
+@dataclass(frozen=True)
+class CouponPeriod:
+    """Single accrual and payment period in a deterministic bond schedule."""
+
+    index: int
+    accrual_start: date
+    accrual_end: date
+    payment_date: date
+    ref_start: date
+    ref_end: date
+    is_stub: bool
+    ex_coupon_date: date | None = None
+
+
+def _generate_backward_dates(
+    start: date,
+    end: date,
+    step_months: int,
+    end_of_month: bool,
+) -> list[date]:
+    """Step backward from `end` to `start`, prepending `start` if misaligned."""
+    dates_desc: list[date] = [end]
+    k = 1
+    while True:
+        candidate = add_months(end, -k * step_months, end_of_month)
+        if candidate <= start:
+            dates_desc.append(start)
+            break
+        dates_desc.append(candidate)
+        k += 1
+    dates_desc.reverse()
+    return dates_desc
+
+
+def _generate_forward_dates(
+    start: date,
+    end: date,
+    step_months: int,
+    end_of_month: bool,
+) -> list[date]:
+    """Step forward from `start` to `end`, appending `end` if misaligned."""
+    dates_asc: list[date] = [start]
+    k = 1
+    while True:
+        candidate = add_months(start, k * step_months, end_of_month)
+        if candidate >= end:
+            dates_asc.append(end)
+            break
+        dates_asc.append(candidate)
+        k += 1
+    return dates_asc
+
+
+def generate_schedule(
+    issue_date: date,
+    maturity_date: date,
+    frequency: Frequency,
+    *,
+    first_coupon_date: date | None = None,
+    penultimate_coupon_date: date | None = None,
+    direction: StubDirection = StubDirection.BACKWARD,
+    end_of_month: bool = True,
+    business_day_convention: BusinessDayConvention = BusinessDayConvention.MODIFIED_FOLLOWING,
+    calendar: HolidayCalendar = WEEKEND_ONLY,
+    ex_coupon_days: int = 0,
+    adjust_accrual_dates: bool = False,
+) -> tuple[CouponPeriod, ...]:
+    """Generate a deterministic tuple of CouponPeriod objects for a bond term sheet.
+
+    Supports backward/forward roll generation, explicit short/long front stubs
+    (`first_coupon_date`), explicit short/long back stubs (`penultimate_coupon_date`),
+    end-of-month (EOM) preservation, holiday calendars, and optional ex-coupon dates.
+    """
+    validate_supported_date(issue_date, "issue_date")
+    validate_supported_date(maturity_date, "maturity_date")
+    if maturity_date <= issue_date:
+        raise ScheduleError(
+            f"maturity_date ({maturity_date}) must be strictly after issue_date ({issue_date})"
+        )
+    if ex_coupon_days < 0:
+        raise ValidationError(f"ex_coupon_days must be >= 0, got {ex_coupon_days}")
+
+    if first_coupon_date is not None:
+        validate_supported_date(first_coupon_date, "first_coupon_date")
+        if not (issue_date < first_coupon_date <= maturity_date):
+            raise ScheduleError(
+                f"first_coupon_date ({first_coupon_date}) must lie in ({issue_date}, {maturity_date}]"
+            )
+    if penultimate_coupon_date is not None:
+        validate_supported_date(penultimate_coupon_date, "penultimate_coupon_date")
+        if not (issue_date <= penultimate_coupon_date < maturity_date):
+            raise ScheduleError(
+                f"penultimate_coupon_date ({penultimate_coupon_date}) must lie in [{issue_date}, {maturity_date})"
+            )
+    if first_coupon_date is not None and penultimate_coupon_date is not None and first_coupon_date > penultimate_coupon_date:
+        raise ScheduleError(
+            f"first_coupon_date ({first_coupon_date}) cannot follow penultimate_coupon_date ({penultimate_coupon_date})"
+        )
+
+    if frequency == Frequency.ZERO:
+        pay_dt = adjust_business_day(maturity_date, business_day_convention, calendar)
+        return (
+            CouponPeriod(
+                index=0,
+                accrual_start=issue_date,
+                accrual_end=maturity_date,
+                payment_date=pay_dt,
+                ref_start=issue_date,
+                ref_end=maturity_date,
+                is_stub=False,
+                ex_coupon_date=None,
+            ),
+        )
+
+    step = frequency.step_months
+
+    # Determine effective EOM preservation: only apply EOM roll if enabled AND anchor is month-end.
+    anchor = issue_date if direction == StubDirection.FORWARD else maturity_date
+    if penultimate_coupon_date is not None and direction == StubDirection.BACKWARD:
+        anchor = penultimate_coupon_date
+    if first_coupon_date is not None and direction == StubDirection.FORWARD:
+        anchor = first_coupon_date
+    effective_eom = end_of_month and is_last_day_of_month(anchor)
+
+    # Assemble strictly increasing unadjusted boundary dates.
+    if first_coupon_date is not None and penultimate_coupon_date is not None:
+        if first_coupon_date == penultimate_coupon_date:
+            mid = [first_coupon_date]
+        else:
+            mid = (
+                _generate_backward_dates(first_coupon_date, penultimate_coupon_date, step, effective_eom)
+                if direction == StubDirection.BACKWARD
+                else _generate_forward_dates(first_coupon_date, penultimate_coupon_date, step, effective_eom)
+            )
+        unadj = [issue_date, *mid, maturity_date]
+    elif first_coupon_date is not None:
+        if first_coupon_date == maturity_date:
+            unadj = [issue_date, maturity_date]
+        else:
+            tail = (
+                _generate_backward_dates(first_coupon_date, maturity_date, step, effective_eom)
+                if direction == StubDirection.BACKWARD
+                else _generate_forward_dates(first_coupon_date, maturity_date, step, effective_eom)
+            )
+            unadj = [issue_date, *tail]
+    elif penultimate_coupon_date is not None:
+        if penultimate_coupon_date == issue_date:
+            unadj = [issue_date, maturity_date]
+        else:
+            head = (
+                _generate_backward_dates(issue_date, penultimate_coupon_date, step, effective_eom)
+                if direction == StubDirection.BACKWARD
+                else _generate_forward_dates(issue_date, penultimate_coupon_date, step, effective_eom)
+            )
+            unadj = [*head, maturity_date]
+    else:
+        unadj = (
+            _generate_backward_dates(issue_date, maturity_date, step, effective_eom)
+            if direction == StubDirection.BACKWARD
+            else _generate_forward_dates(issue_date, maturity_date, step, effective_eom)
+        )
+
+    # Deduplicate defensive guard while validating strict monotonic ordering.
+    cleaned: list[date] = [unadj[0]]
+    for dt in unadj[1:]:
+        if dt <= cleaned[-1]:
+            raise ScheduleError(f"Non-increasing schedule date encountered: {dt} after {cleaned[-1]}")
+        cleaned.append(dt)
+
+    periods: list[CouponPeriod] = []
+    n_periods = len(cleaned) - 1
+    for i in range(n_periods):
+        raw_start = cleaned[i]
+        raw_end = cleaned[i + 1]
+
+        acc_start = (
+            adjust_business_day(raw_start, business_day_convention, calendar)
+            if adjust_accrual_dates and i > 0
+            else raw_start
+        )
+        acc_end = (
+            adjust_business_day(raw_end, business_day_convention, calendar)
+            if adjust_accrual_dates
+            else raw_end
+        )
+        pay_dt = adjust_business_day(raw_end, business_day_convention, calendar)
+
+        # Determine notional regular reference period [ref_start, ref_end] for ACT/ACT ICMA.
+        is_front = i == 0
+        is_back = i == n_periods - 1
+        expected_prev = add_months(raw_end, -step, effective_eom)
+        expected_next = add_months(raw_start, step, effective_eom)
+
+        is_stub = False
+        if is_front and raw_start != expected_prev:
+            is_stub = True
+            ref_start = expected_prev
+            ref_end = raw_end
+        elif is_back and raw_end != expected_next:
+            is_stub = True
+            ref_start = raw_start
+            ref_end = expected_next
+        else:
+            ref_start = acc_start
+            ref_end = acc_end
+
+        ex_dt = (
+            shift_business_days(pay_dt, -ex_coupon_days, calendar)
+            if ex_coupon_days > 0
+            else None
+        )
+
+        periods.append(
+            CouponPeriod(
+                index=i,
+                accrual_start=acc_start,
+                accrual_end=acc_end,
+                payment_date=pay_dt,
+                ref_start=ref_start,
+                ref_end=ref_end,
+                is_stub=is_stub,
+                ex_coupon_date=ex_dt,
+            )
+        )
+
+    return tuple(periods)
