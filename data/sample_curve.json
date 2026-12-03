@@ -1,0 +1,51 @@
+{
+  "curve_id": "IN_CORP_AAA_BENCHMARK",
+  "as_of_date": "2025-07-15",
+  "compounding": "CONTINUOUS",
+  "pillars": [
+    {
+      "tenor_years": "0.25",
+      "zero_rate": "0.0610"
+    },
+    {
+      "tenor_years": "0.5",
+      "zero_rate": "0.0622"
+    },
+    {
+      "tenor_years": "1",
+      "zero_rate": "0.0638"
+    },
+    {
+      "tenor_years": "2",
+      "zero_rate": "0.0655"
+    },
+    {
+      "tenor_years": "3",
+      "zero_rate": "0.0672"
+    },
+    {
+      "tenor_years": "5",
+      "zero_rate": "0.0695"
+    },
+    {
+      "tenor_years": "7",
+      "zero_rate": "0.0710"
+    },
+    {
+      "tenor_years": "10",
+      "zero_rate": "0.0724"
+    },
+    {
+      "tenor_years": "15",
+      "zero_rate": "0.0734"
+    },
+    {
+      "tenor_years": "20",
+      "zero_rate": "0.0739"
+    },
+    {
+      "tenor_years": "30",
+      "zero_rate": "0.0742"
+    }
+  ]
+}

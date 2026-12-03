@@ -1,0 +1,589 @@
+[
+  {
+    "bond": {
+      "bond_id": "YUBI-10Y-BENCHMARK",
+      "instrument_type": "FIXED_BULLET",
+      "face_value": "100",
+      "coupon_rate": "0.0725",
+      "issue_date": "2025-07-15",
+      "maturity_date": "2035-07-15",
+      "frequency": "SEMI_ANNUAL",
+      "day_count": "ACT/ACT ICMA",
+      "business_day_convention": "MODIFIED_FOLLOWING",
+      "calendar_name": "IN_RBI",
+      "end_of_month": true
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0725"
+  },
+  {
+    "bond": {
+      "bond_id": "BULLET-02",
+      "instrument_type": "FIXED_BULLET",
+      "face_value": "100",
+      "coupon_rate": "0.0715",
+      "issue_date": "2023-02-15",
+      "maturity_date": "2027-02-15",
+      "frequency": "SEMI_ANNUAL",
+      "day_count": "30E/360",
+      "business_day_convention": "FOLLOWING",
+      "calendar_name": "IN_RBI",
+      "end_of_month": true
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_clean_price": "98.2500"
+  },
+  {
+    "bond": {
+      "bond_id": "BULLET-03",
+      "instrument_type": "FIXED_BULLET",
+      "face_value": "100",
+      "coupon_rate": "0.0830",
+      "issue_date": "2024-03-15",
+      "maturity_date": "2029-03-15",
+      "frequency": "QUARTERLY",
+      "day_count": "ACT/360",
+      "business_day_convention": "PRECEDING",
+      "calendar_name": "US_SIFMA",
+      "end_of_month": true
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0925"
+  },
+  {
+    "bond": {
+      "bond_id": "BULLET-04",
+      "instrument_type": "FIXED_BULLET",
+      "face_value": "100",
+      "coupon_rate": "0.0945",
+      "issue_date": "2022-04-15",
+      "maturity_date": "2028-04-15",
+      "frequency": "MONTHLY",
+      "day_count": "ACT/365F",
+      "business_day_convention": "UNADJUSTED",
+      "calendar_name": "WEEKEND_ONLY",
+      "end_of_month": true
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_clean_price": "100.2500"
+  },
+  {
+    "bond": {
+      "bond_id": "BULLET-05",
+      "instrument_type": "FIXED_BULLET",
+      "face_value": "100",
+      "coupon_rate": "0.0660",
+      "issue_date": "2023-05-15",
+      "maturity_date": "2030-05-15",
+      "frequency": "ANNUAL",
+      "day_count": "ACT/ACT ISDA",
+      "business_day_convention": "MODIFIED_FOLLOWING",
+      "calendar_name": "IN_RBI",
+      "end_of_month": true
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0725"
+  },
+  {
+    "bond": {
+      "bond_id": "BULLET-06",
+      "instrument_type": "FIXED_BULLET",
+      "face_value": "100",
+      "coupon_rate": "0.0775",
+      "issue_date": "2024-06-15",
+      "maturity_date": "2032-06-15",
+      "frequency": "SEMI_ANNUAL",
+      "day_count": "ACT/ACT ICMA",
+      "business_day_convention": "FOLLOWING",
+      "calendar_name": "US_SIFMA",
+      "end_of_month": true
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_clean_price": "102.2500"
+  },
+  {
+    "bond": {
+      "bond_id": "BULLET-07",
+      "instrument_type": "FIXED_BULLET",
+      "face_value": "100",
+      "coupon_rate": "0.0890",
+      "issue_date": "2022-01-15",
+      "maturity_date": "2031-01-15",
+      "frequency": "QUARTERLY",
+      "day_count": "30/360 US",
+      "business_day_convention": "PRECEDING",
+      "calendar_name": "WEEKEND_ONLY",
+      "end_of_month": true
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0925"
+  },
+  {
+    "bond": {
+      "bond_id": "BULLET-08",
+      "instrument_type": "FIXED_BULLET",
+      "face_value": "100",
+      "coupon_rate": "0.0905",
+      "issue_date": "2023-02-15",
+      "maturity_date": "2026-02-15",
+      "frequency": "MONTHLY",
+      "day_count": "30E/360",
+      "business_day_convention": "UNADJUSTED",
+      "calendar_name": "IN_RBI",
+      "end_of_month": true
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_clean_price": "97.2500"
+  },
+  {
+    "bond": {
+      "bond_id": "BULLET-09",
+      "instrument_type": "FIXED_BULLET",
+      "face_value": "100",
+      "coupon_rate": "0.0620",
+      "issue_date": "2024-03-15",
+      "maturity_date": "2028-03-15",
+      "frequency": "ANNUAL",
+      "day_count": "ACT/360",
+      "business_day_convention": "MODIFIED_FOLLOWING",
+      "calendar_name": "US_SIFMA",
+      "end_of_month": true
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0725"
+  },
+  {
+    "bond": {
+      "bond_id": "BULLET-10",
+      "instrument_type": "FIXED_BULLET",
+      "face_value": "100",
+      "coupon_rate": "0.0735",
+      "issue_date": "2022-04-15",
+      "maturity_date": "2027-04-15",
+      "frequency": "SEMI_ANNUAL",
+      "day_count": "ACT/365F",
+      "business_day_convention": "FOLLOWING",
+      "calendar_name": "WEEKEND_ONLY",
+      "end_of_month": true
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_clean_price": "99.2500"
+  },
+  {
+    "bond": {
+      "bond_id": "BULLET-11",
+      "instrument_type": "FIXED_BULLET",
+      "face_value": "100",
+      "coupon_rate": "0.0850",
+      "issue_date": "2023-05-15",
+      "maturity_date": "2029-05-15",
+      "frequency": "QUARTERLY",
+      "day_count": "ACT/ACT ISDA",
+      "business_day_convention": "PRECEDING",
+      "calendar_name": "IN_RBI",
+      "end_of_month": true
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0925"
+  },
+  {
+    "bond": {
+      "bond_id": "BULLET-12",
+      "instrument_type": "FIXED_BULLET",
+      "face_value": "100",
+      "coupon_rate": "0.0965",
+      "issue_date": "2024-06-15",
+      "maturity_date": "2031-06-15",
+      "frequency": "MONTHLY",
+      "day_count": "ACT/ACT ICMA",
+      "business_day_convention": "UNADJUSTED",
+      "calendar_name": "US_SIFMA",
+      "end_of_month": true
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_clean_price": "101.2500"
+  },
+  {
+    "bond": {
+      "bond_id": "ZC-2Y-POS",
+      "instrument_type": "ZERO_COUPON",
+      "face_value": "100",
+      "coupon_rate": "0",
+      "issue_date": "2024-06-01",
+      "maturity_date": "2027-06-01",
+      "frequency": "ZERO",
+      "day_count": "ACT/365F",
+      "business_day_convention": "MODIFIED_FOLLOWING",
+      "calendar_name": "WEEKEND_ONLY"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0680"
+  },
+  {
+    "bond": {
+      "bond_id": "ZC-5Y-NEG",
+      "instrument_type": "ZERO_COUPON",
+      "face_value": "100",
+      "coupon_rate": "0",
+      "issue_date": "2024-01-15",
+      "maturity_date": "2029-01-15",
+      "frequency": "ZERO",
+      "day_count": "ACT/ACT ISDA",
+      "business_day_convention": "MODIFIED_FOLLOWING",
+      "calendar_name": "WEEKEND_ONLY"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "-0.0125"
+  },
+  {
+    "bond": {
+      "bond_id": "ZC-10Y-HIGH",
+      "instrument_type": "ZERO_COUPON",
+      "face_value": "100",
+      "coupon_rate": "0",
+      "issue_date": "2023-03-10",
+      "maturity_date": "2033-03-10",
+      "frequency": "ZERO",
+      "day_count": "ACT/360",
+      "business_day_convention": "MODIFIED_FOLLOWING",
+      "calendar_name": "WEEKEND_ONLY"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.1850"
+  },
+  {
+    "bond": {
+      "bond_id": "ZC-PRICE-SOLVE",
+      "instrument_type": "ZERO_COUPON",
+      "face_value": "100",
+      "coupon_rate": "0",
+      "issue_date": "2024-05-01",
+      "maturity_date": "2028-05-01",
+      "frequency": "ZERO",
+      "day_count": "30/360 US",
+      "business_day_convention": "MODIFIED_FOLLOWING",
+      "calendar_name": "WEEKEND_ONLY"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_clean_price": "81.4500"
+  },
+  {
+    "bond": {
+      "bond_id": "AMORT-EQUAL-4Y",
+      "instrument_type": "AMORTIZING",
+      "face_value": "1000",
+      "coupon_rate": "0.0825",
+      "issue_date": "2024-01-15",
+      "maturity_date": "2028-01-15",
+      "frequency": "ANNUAL",
+      "day_count": "30/360 US",
+      "calendar_name": "IN_RBI",
+      "amortization_schedule": [
+        {
+          "payment_date": "2025-01-15",
+          "principal_amount": "250"
+        },
+        {
+          "payment_date": "2026-01-15",
+          "principal_amount": "250"
+        },
+        {
+          "payment_date": "2027-01-15",
+          "principal_amount": "250"
+        },
+        {
+          "payment_date": "2028-01-15",
+          "principal_amount": "250"
+        }
+      ]
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0790"
+  },
+  {
+    "bond": {
+      "bond_id": "AMORT-STEP-SEMI",
+      "instrument_type": "AMORTIZING",
+      "face_value": "1000",
+      "coupon_rate": "0.0910",
+      "issue_date": "2025-01-15",
+      "maturity_date": "2027-01-15",
+      "frequency": "SEMI_ANNUAL",
+      "day_count": "ACT/ACT ICMA",
+      "calendar_name": "US_SIFMA",
+      "amortization_schedule": [
+        {
+          "payment_date": "2026-01-15",
+          "principal_amount": "200"
+        },
+        {
+          "payment_date": "2026-07-15",
+          "principal_amount": "300"
+        },
+        {
+          "payment_date": "2027-01-15",
+          "principal_amount": "500"
+        }
+      ]
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_clean_price": "1012.0000"
+  },
+  {
+    "bond": {
+      "bond_id": "EOM-LEAP-FEB29",
+      "face_value": "100",
+      "coupon_rate": "0.0740",
+      "issue_date": "2024-02-29",
+      "maturity_date": "2028-02-29",
+      "frequency": "SEMI_ANNUAL",
+      "day_count": "30/360 US",
+      "end_of_month": true
+    },
+    "settlement_date": "2025-08-31",
+    "quoted_yield": "0.0740"
+  },
+  {
+    "bond": {
+      "bond_id": "SHORT-FRONT-STUB",
+      "face_value": "100",
+      "coupon_rate": "0.0685",
+      "issue_date": "2025-03-01",
+      "first_coupon_date": "2025-07-15",
+      "maturity_date": "2030-07-15",
+      "frequency": "SEMI_ANNUAL",
+      "day_count": "ACT/ACT ICMA",
+      "stub_direction": "BACKWARD"
+    },
+    "settlement_date": "2025-05-15",
+    "quoted_yield": "0.0700"
+  },
+  {
+    "bond": {
+      "bond_id": "LONG-FRONT-STUB",
+      "face_value": "100",
+      "coupon_rate": "0.0760",
+      "issue_date": "2024-10-15",
+      "first_coupon_date": "2025-08-15",
+      "maturity_date": "2029-08-15",
+      "frequency": "SEMI_ANNUAL",
+      "day_count": "ACT/ACT ICMA"
+    },
+    "settlement_date": "2025-06-15",
+    "quoted_yield": "0.0725"
+  },
+  {
+    "bond": {
+      "bond_id": "SHORT-BACK-STUB",
+      "face_value": "100",
+      "coupon_rate": "0.0650",
+      "issue_date": "2024-01-15",
+      "penultimate_coupon_date": "2028-01-15",
+      "maturity_date": "2028-04-01",
+      "frequency": "SEMI_ANNUAL",
+      "day_count": "30E/360",
+      "stub_direction": "FORWARD"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0660"
+  },
+  {
+    "bond": {
+      "bond_id": "EX-COUPON-GILT",
+      "face_value": "100",
+      "coupon_rate": "0.0550",
+      "issue_date": "2023-07-20",
+      "maturity_date": "2033-07-20",
+      "frequency": "SEMI_ANNUAL",
+      "day_count": "ACT/ACT ICMA",
+      "ex_coupon_days": 7
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0580"
+  },
+  {
+    "bond": {
+      "bond_id": "SETTLE-ON-COUPON",
+      "face_value": "100",
+      "coupon_rate": "0.0700",
+      "issue_date": "2023-07-15",
+      "maturity_date": "2030-07-15",
+      "frequency": "SEMI_ANNUAL",
+      "day_count": "30/360 US"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0700"
+  },
+  {
+    "bond": {
+      "bond_id": "SINGLE-REMAINING-CF",
+      "face_value": "100",
+      "coupon_rate": "0.0800",
+      "issue_date": "2022-09-15",
+      "maturity_date": "2025-09-15",
+      "frequency": "SEMI_ANNUAL",
+      "day_count": "ACT/365F"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_clean_price": "100.1200"
+  },
+  {
+    "bond": {
+      "bond_id": "ZERO-CPN-BULLET-HIGH-Y",
+      "face_value": "100",
+      "coupon_rate": "0",
+      "issue_date": "2024-01-15",
+      "maturity_date": "2029-01-15",
+      "frequency": "ANNUAL",
+      "day_count": "ACT/365F"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.4500"
+  },
+  {
+    "bond": {
+      "bond_id": "ULTRA-LONG-100Y",
+      "face_value": "100",
+      "coupon_rate": "0.0625",
+      "issue_date": "2020-01-15",
+      "maturity_date": "2120-01-15",
+      "frequency": "SEMI_ANNUAL",
+      "day_count": "ACT/ACT ICMA"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0675"
+  },
+  {
+    "bond": {
+      "bond_id": "MATURED-BOND",
+      "face_value": "100",
+      "coupon_rate": "0.0750",
+      "issue_date": "2020-07-15",
+      "maturity_date": "2025-07-15",
+      "frequency": "SEMI_ANNUAL",
+      "day_count": "30/360 US"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0750"
+  },
+  {
+    "bond": {
+      "bond_id": "SEEDED-29",
+      "face_value": "100",
+      "coupon_rate": "0.0512",
+      "issue_date": "2022-03-26",
+      "maturity_date": "2027-03-26",
+      "frequency": "MONTHLY",
+      "day_count": "ACT/ACT ICMA",
+      "business_day_convention": "PRECEDING",
+      "calendar_name": "WEEKEND_ONLY"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0871"
+  },
+  {
+    "bond": {
+      "bond_id": "SEEDED-30",
+      "face_value": "100",
+      "coupon_rate": "0.0909",
+      "issue_date": "2022-01-22",
+      "maturity_date": "2029-01-22",
+      "frequency": "QUARTERLY",
+      "day_count": "30E/360",
+      "business_day_convention": "PRECEDING",
+      "calendar_name": "WEEKEND_ONLY"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0847"
+  },
+  {
+    "bond": {
+      "bond_id": "SEEDED-31",
+      "face_value": "100",
+      "coupon_rate": "0.0851",
+      "issue_date": "2023-04-24",
+      "maturity_date": "2033-04-24",
+      "frequency": "MONTHLY",
+      "day_count": "30E/360",
+      "business_day_convention": "MODIFIED_FOLLOWING",
+      "calendar_name": "US_SIFMA"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0500"
+  },
+  {
+    "bond": {
+      "bond_id": "SEEDED-32",
+      "face_value": "100",
+      "coupon_rate": "0.0890",
+      "issue_date": "2023-05-27",
+      "maturity_date": "2025-05-27",
+      "frequency": "QUARTERLY",
+      "day_count": "ACT/ACT ISDA",
+      "business_day_convention": "FOLLOWING",
+      "calendar_name": "IN_RBI"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0510"
+  },
+  {
+    "bond": {
+      "bond_id": "SEEDED-33",
+      "face_value": "100",
+      "coupon_rate": "0.0869",
+      "issue_date": "2023-02-01",
+      "maturity_date": "2028-02-01",
+      "frequency": "QUARTERLY",
+      "day_count": "30/360 US",
+      "business_day_convention": "FOLLOWING",
+      "calendar_name": "US_SIFMA"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0516"
+  },
+  {
+    "bond": {
+      "bond_id": "SEEDED-34",
+      "face_value": "100",
+      "coupon_rate": "0.0782",
+      "issue_date": "2022-09-05",
+      "maturity_date": "2027-09-05",
+      "frequency": "ANNUAL",
+      "day_count": "30/360 US",
+      "business_day_convention": "UNADJUSTED",
+      "calendar_name": "WEEKEND_ONLY"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0678"
+  },
+  {
+    "bond": {
+      "bond_id": "SEEDED-35",
+      "face_value": "100",
+      "coupon_rate": "0.0842",
+      "issue_date": "2022-12-29",
+      "maturity_date": "2026-12-28",
+      "frequency": "SEMI_ANNUAL",
+      "day_count": "ACT/365F",
+      "business_day_convention": "FOLLOWING",
+      "calendar_name": "WEEKEND_ONLY"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0530"
+  },
+  {
+    "bond": {
+      "bond_id": "SEEDED-36",
+      "face_value": "100",
+      "coupon_rate": "0.0979",
+      "issue_date": "2023-01-03",
+      "maturity_date": "2035-01-03",
+      "frequency": "ANNUAL",
+      "day_count": "ACT/ACT ICMA",
+      "business_day_convention": "MODIFIED_FOLLOWING",
+      "calendar_name": "WEEKEND_ONLY"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.0917"
+  }
+]

@@ -1,0 +1,89 @@
+{
+  "orderbook_id": "BOOK-YUBI-10Y-AUCTION",
+  "bond_id": "YUBI-10Y-BENCHMARK",
+  "settlement_date": "2025-07-15",
+  "is_clean_price": true,
+  "target_issue_size": "50000",
+  "bids": [
+    {
+      "bid_id": "INST-BID-01",
+      "limit_price": "101.60",
+      "quantity": "31000"
+    },
+    {
+      "bid_id": "INST-BID-02",
+      "limit_price": "101.40",
+      "quantity": "4300"
+    },
+    {
+      "bid_id": "INST-BID-03",
+      "limit_price": "101.20",
+      "quantity": "1200"
+    },
+    {
+      "bid_id": "INST-BID-04",
+      "limit_price": "101.00",
+      "quantity": "1200"
+    },
+    {
+      "bid_id": "INST-BID-05",
+      "limit_price": "100.80",
+      "quantity": "1200"
+    },
+    {
+      "bid_id": "INST-BID-06",
+      "limit_price": "100.60",
+      "quantity": "1200"
+    },
+    {
+      "bid_id": "INST-BID-07",
+      "limit_price": "100.40",
+      "quantity": "1200"
+    },
+    {
+      "bid_id": "INST-BID-08",
+      "limit_price": "100.20",
+      "quantity": "1200"
+    },
+    {
+      "bid_id": "INST-BID-09",
+      "limit_price": "100.00",
+      "quantity": "1200"
+    },
+    {
+      "bid_id": "INST-BID-10",
+      "limit_price": "99.80",
+      "quantity": "1200"
+    },
+    {
+      "bid_id": "INST-BID-11",
+      "limit_price": "99.60",
+      "quantity": "1200"
+    },
+    {
+      "bid_id": "INST-BID-12",
+      "limit_price": "99.40",
+      "quantity": "1200"
+    },
+    {
+      "bid_id": "INST-BID-13",
+      "limit_price": "99.20",
+      "quantity": "1200"
+    },
+    {
+      "bid_id": "INST-BID-14",
+      "limit_price": "99.00",
+      "quantity": "1200"
+    },
+    {
+      "bid_id": "INST-BID-15",
+      "limit_price": "98.80",
+      "quantity": "1200"
+    },
+    {
+      "bid_id": "INST-BID-16",
+      "limit_price": "98.60",
+      "quantity": "1200"
+    }
+  ]
+}
