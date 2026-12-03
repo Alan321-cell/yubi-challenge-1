@@ -1,0 +1,78 @@
+{
+  "description": "Independently sourced closed-form textbook and ISDA/ICMA convention reference fixtures (for F9 verification only).",
+  "references": [
+    {
+      "id": "ICMA_RULE_251_ACCRUED",
+      "source": "ICMA Rule 251 / ISDA 2006 Section 4.16(d) Act/Act ICMA exact definition: accrued = Face * c * (days / (freq * ref_period_days))",
+      "bond": {
+        "bond_id": "REF-ICMA-251",
+        "face_value": "100",
+        "coupon_rate": "0.06",
+        "issue_date": "2024-07-15",
+        "maturity_date": "2029-07-15",
+        "frequency": "SEMI_ANNUAL",
+        "day_count": "ACT/ACT ICMA"
+      },
+      "settlement_date": "2024-10-18",
+      "yield_rate": "0.06",
+      "expected_accrued_exact_rational": "570/368",
+      "expected_accrued_6dp": "1.548913"
+    },
+    {
+      "id": "FABOZZI_2Y_DISCOUNT_BULLET",
+      "source": "Closed-form geometric annuity formula (Fabozzi, Fixed Income Analysis): 2Y 6% semi-annual bullet at 8% YTM on coupon date -> 3*(1-1.04^-4)/0.04 + 100*1.04^-4",
+      "bond": {
+        "bond_id": "REF-FABOZZI-2Y",
+        "face_value": "100",
+        "coupon_rate": "0.06",
+        "issue_date": "2024-01-15",
+        "maturity_date": "2026-01-15",
+        "frequency": "SEMI_ANNUAL",
+        "day_count": "30/360 US"
+      },
+      "settlement_date": "2024-01-15",
+      "yield_rate": "0.08",
+      "expected_dirty_6dp": "96.370105",
+      "expected_clean_6dp": "96.370105",
+      "expected_accrued_6dp": "0.000000"
+    },
+    {
+      "id": "HULL_2Y_ZERO_COUPON",
+      "source": "Closed-form discounting (Hull, Options, Futures & Other Derivatives): 2.0Y zero-coupon at 5% semi-annual compounding -> 100 / (1.025)^4",
+      "bond": {
+        "bond_id": "REF-HULL-ZC",
+        "instrument_type": "ZERO_COUPON",
+        "face_value": "100",
+        "coupon_rate": "0",
+        "issue_date": "2024-01-01",
+        "maturity_date": "2026-01-01",
+        "frequency": "ZERO",
+        "day_count": "ACT/ACT ISDA",
+        "zero_compounding_frequency": 2
+      },
+      "settlement_date": "2024-01-01",
+      "yield_rate": "0.05",
+      "expected_dirty_6dp": "90.595064",
+      "expected_clean_6dp": "90.595064",
+      "expected_accrued_6dp": "0.000000"
+    },
+    {
+      "id": "STREET_MID_PERIOD_30_360",
+      "source": "SIA Standard Street Convention mid-period discounting: 1.5Y 8% semi-annual 30/360 US settled 90 days after issue at 10% YTM -> sum_{k=1..3} CF_k / 1.05^(k - 0.5)",
+      "bond": {
+        "bond_id": "REF-STREET-MID",
+        "face_value": "100",
+        "coupon_rate": "0.08",
+        "issue_date": "2025-01-15",
+        "maturity_date": "2026-07-15",
+        "frequency": "SEMI_ANNUAL",
+        "day_count": "30/360 US"
+      },
+      "settlement_date": "2025-04-15",
+      "yield_rate": "0.10",
+      "expected_dirty_6dp": "99.679009",
+      "expected_clean_6dp": "97.679009",
+      "expected_accrued_6dp": "2.000000"
+    }
+  ]
+}
