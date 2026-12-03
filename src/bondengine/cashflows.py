@@ -227,9 +227,11 @@ def calculate_accrued_interest(
             frequency=int(bond.frequency),
             end_of_month=bond.end_of_month,
         )
-        accrued = -DECIMAL_CONTEXT.multiply(
-            DECIMAL_CONTEXT.multiply(current.outstanding_principal, bond.coupon_rate),
-            rem_dcf,
+        accrued = DECIMAL_CONTEXT.minus(
+            DECIMAL_CONTEXT.multiply(
+                DECIMAL_CONTEXT.multiply(current.outstanding_principal, bond.coupon_rate),
+                rem_dcf,
+            )
         )
         return accrued, True
 

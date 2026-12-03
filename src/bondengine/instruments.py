@@ -13,7 +13,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
-from bondengine.config import HUNDRED, ZERO, to_decimal
+from bondengine.config import DECIMAL_CONTEXT, HUNDRED, ZERO, to_decimal
 from bondengine.conventions.business_day import BusinessDayConvention
 from bondengine.conventions.calendars import validate_supported_date
 from bondengine.conventions.daycount import DayCountConvention
@@ -177,7 +177,7 @@ class BondTermSheet(BaseModel):
                 if prev_dt is not None and step.payment_date <= prev_dt:
                     raise ValidationError("Amortization dates must be strictly increasing")
                 prev_dt = step.payment_date
-                total_principal += step.principal_amount
+                total_principal = DECIMAL_CONTEXT.add(total_principal, step.principal_amount)
             if total_principal != self.face_value:
                 raise ValidationError(
                     f"Amortization principal sum ({total_principal}) must equal face_value ({self.face_value})"

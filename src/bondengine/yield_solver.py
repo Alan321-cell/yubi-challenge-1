@@ -65,7 +65,7 @@ def _bracket_yield(
 ) -> tuple[Decimal, Decimal, Decimal, Decimal]:
     """Find `[lo, hi]` with `P(lo) - target >= 0 >= P(hi) - target` or raise ConvergenceError."""
     f_dec = Decimal(comp_freq)
-    min_yield = DECIMAL_CONTEXT.add(-f_dec, Decimal("0.000001"))
+    min_yield = DECIMAL_CONTEXT.add(DECIMAL_CONTEXT.minus(f_dec), Decimal("0.000001"))
 
     lo = max(low_init, min_yield)
     hi = high_init

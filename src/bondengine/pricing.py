@@ -198,13 +198,15 @@ def price_from_yield_components(
     discounted: list[DiscountedFlow] = []
 
     for cf, amt, t_k in flows_with_times:
-        exponent = -DECIMAL_CONTEXT.multiply(f_dec, t_k)
+        exponent = DECIMAL_CONTEXT.minus(DECIMAL_CONTEXT.multiply(f_dec, t_k))
         df = DECIMAL_CONTEXT.power(base, exponent)
         pv = DECIMAL_CONTEXT.multiply(amt, df)
 
         dirty = DECIMAL_CONTEXT.add(dirty, pv)
         if amt != ZERO:
-            dp_term = -DECIMAL_CONTEXT.multiply(t_k, DECIMAL_CONTEXT.multiply(pv, inv_base))
+            dp_term = DECIMAL_CONTEXT.minus(
+                DECIMAL_CONTEXT.multiply(t_k, DECIMAL_CONTEXT.multiply(pv, inv_base))
+            )
             dp_dy = DECIMAL_CONTEXT.add(dp_dy, dp_term)
             d2p_term = DECIMAL_CONTEXT.multiply(
                 DECIMAL_CONTEXT.multiply(t_k, DECIMAL_CONTEXT.add(t_k, one_over_f)),
