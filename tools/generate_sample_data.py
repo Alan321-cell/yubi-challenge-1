@@ -362,20 +362,19 @@ def build_sample_bonds() -> list[dict[str, Any]]:
 def build_sample_orderbook() -> dict[str, Any]:
     """Generate a realistic downward-sloping book-building order book for YUBI-10Y-BENCHMARK.
 
-    Follows constant-elasticity demand (~ -4.5 price elasticity around par) with realistic
-    seeded institutional lot variation.
+    Follows constant-elasticity institutional demand (~ -15 price elasticity around par,
+    typical of rate-sensitive bond auctions where 20 cents ≈ 3 bps) with seeded jitter.
     """
     rng = random.Random(DEFAULT_SEED + 1)
     target_size = 50000
     base_price = 100.0
     p_levels = [round(101.60 - 0.20 * i, 2) for i in range(16)]
 
-    # Generate incremental bid sizes so cumulative demand exhibits realistic ~ -4.5 elasticity
     bids: list[dict[str, str]] = []
     prev_cum = 0.0
     for idx, p in enumerate(p_levels):
-        target_cum = 38000.0 * ((p / base_price) ** (-5.0))
-        inc = max(1200.0, (target_cum - prev_cum) * rng.uniform(0.88, 1.12))
+        target_cum = 45000.0 * ((p / base_price) ** (-15.0))
+        inc = max(500.0, (target_cum - prev_cum) * rng.uniform(0.90, 1.10))
         lot_rounded = int(round(inc / 100.0) * 100)
         prev_cum += lot_rounded
         bids.append(

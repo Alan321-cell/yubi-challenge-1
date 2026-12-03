@@ -19,7 +19,7 @@ setup:
 run:
 	$(UV) python install 3.12
 	$(UV) sync --locked
-	$(UV) run --locked --no-sync python -m bondengine --version
+	$(UV) run --locked --no-sync python -m bondengine --bonds data/sample_bonds.json --curve data/sample_curve.json --orderbook data/sample_orderbook.json --calendars-dir data --output outputs/results.json
 
 test:
 	$(UV) sync --locked --extra dev
