@@ -1,0 +1,58 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "yubi-bond-engine"
+version = "0.1.0"
+description = "Deterministic, high-precision fixed-income bond pricing, risk, curve, and price elasticity engine."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy==2.5.5",
+    "pydantic==2.14.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "hypothesis==6.170.27",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-benchmark==5.3.1",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.6",
+]
+ui = [
+    "streamlit==1.68.0",
+]
+
+[project.scripts]
+bondengine = "bondengine.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bondengine"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+markers = [
+    "slow: stress or large-batch benchmark tests",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests", "benchmarks", "tools"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP", "B", "SIM", "RUF"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+mypy_path = "src"
+packages = ["bondengine"]
+ignore_missing_imports = false
