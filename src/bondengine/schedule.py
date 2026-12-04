@@ -134,7 +134,7 @@ def generate_schedule(
     first_coupon_date: date | None = None,
     penultimate_coupon_date: date | None = None,
     direction: StubDirection = StubDirection.BACKWARD,
-    end_of_month: bool = True,
+    end_of_month: bool = False,
     business_day_convention: BusinessDayConvention = BusinessDayConvention.MODIFIED_FOLLOWING,
     calendar: HolidayCalendar = WEEKEND_ONLY,
     ex_coupon_days: int = 0,

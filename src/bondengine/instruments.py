@@ -127,7 +127,7 @@ class BondTermSheet(BaseModel):
     first_coupon_date: StrictDate | None = None
     penultimate_coupon_date: StrictDate | None = None
     stub_direction: StubDirField = StubDirection.BACKWARD
-    end_of_month: bool = True
+    end_of_month: bool = False
     ex_coupon_days: int = Field(default=0, ge=0)
     redemption_pct: ExactDecimal = HUNDRED
     zero_compounding_frequency: int = Field(default=2, ge=1)

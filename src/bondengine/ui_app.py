@@ -97,6 +97,7 @@ def run_streamlit_app() -> None:
             day_count=DayCountConvention.parse(dc_label),
             business_day_convention=BusinessDayConvention.MODIFIED_FOLLOWING,
             calendar_name=cal_name,
+            end_of_month=False,
         )
         cal = cal_reg.get(cal_name)
         y_dec = Decimal(f"{yield_pct / 100.0:.8f}")

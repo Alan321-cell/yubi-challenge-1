@@ -103,6 +103,7 @@ uv run --locked python -m bondengine \
 ### Conventions
 - **Regular vs. stub coupons**: Regular periods pay contractual `outstanding * coupon_rate / frequency` under every day-count convention; only stub periods and accrued interest prorate via the day-count fraction.
 - **Discounting & final period**: Remaining cash flows discount as `(1 + y / f)^(-f * t)` down to maturity, with no simple-interest switch in the final period.
+- **EOM default**: `end_of_month` defaults to `False` (coupons fall on the same day of month as maturity); set `true` to roll month-end maturities to month-end.
 - **EOM first-period fraction**: For regular periods on EOM (and non-EOM) schedules, the first-period year fraction is `w = (DCF_remaining / DCF_full_period) / f`, where `DCF_remaining = DCF(settlement, accrual_end)` and `DCF_full_period = DCF(accrual_start, accrual_end)`.
 
 1. **Price Elasticity of Demand (Dual Implementation)**:

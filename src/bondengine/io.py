@@ -87,6 +87,7 @@ def _load_bonds_csv(path: Path) -> list[BondEvaluationCase]:
             "day_count": row["day_count"],
             "business_day_convention": row.get("business_day_convention") or "MODIFIED_FOLLOWING",
             "calendar_name": row.get("calendar_name") or "WEEKEND_ONLY",
+            "end_of_month": row.get("end_of_month") or False,
         }
         case_dict: dict[str, Any] = {
             "bond": bond_dict,
