@@ -16,6 +16,7 @@ from bondengine.batch import (
     generate_synthetic_bullet_batch,
     price_vectorized_batch,
 )
+from bondengine.cashflows import build_cashflows
 from bondengine.conventions import BusinessDayConvention, CalendarRegistry, HolidayCalendar
 from bondengine.conventions.daycount import DayCountConvention
 from bondengine.errors import ValidationError
@@ -75,19 +76,79 @@ def test_tiny_and_huge_face_values_and_100y_bond_f10() -> None:
 
 
 def test_eom_schedules_starting_feb_28_29_30th_31st_f10() -> None:
-    """EOM schedules roll properly across Feb 28/29, 30th, and 31st month ends."""
-    for start in (date(2023, 2, 28), date(2024, 2, 29), date(2024, 4, 30), date(2024, 1, 31)):
+    """EOM schedules roll properly across Feb 28/29, 30th, and 31st month ends with equal regular coupons."""
+    expected_dates_by_start: dict[date, tuple[date, list[tuple[date, date]]]] = {
+        date(2023, 2, 28): (
+            date(2027, 2, 28),
+            [
+                (date(2023, 2, 28), date(2023, 8, 31)),
+                (date(2023, 8, 31), date(2024, 2, 29)),
+                (date(2024, 2, 29), date(2024, 8, 31)),
+                (date(2024, 8, 31), date(2025, 2, 28)),
+                (date(2025, 2, 28), date(2025, 8, 31)),
+                (date(2025, 8, 31), date(2026, 2, 28)),
+                (date(2026, 2, 28), date(2026, 8, 31)),
+                (date(2026, 8, 31), date(2027, 2, 28)),
+            ],
+        ),
+        date(2024, 2, 29): (
+            date(2027, 2, 28),
+            [
+                (date(2024, 2, 29), date(2024, 8, 31)),
+                (date(2024, 8, 31), date(2025, 2, 28)),
+                (date(2025, 2, 28), date(2025, 8, 31)),
+                (date(2025, 8, 31), date(2026, 2, 28)),
+                (date(2026, 2, 28), date(2026, 8, 31)),
+                (date(2026, 8, 31), date(2027, 2, 28)),
+            ],
+        ),
+        date(2024, 4, 30): (
+            date(2026, 4, 30),
+            [
+                (date(2024, 4, 30), date(2024, 10, 31)),
+                (date(2024, 10, 31), date(2025, 4, 30)),
+                (date(2025, 4, 30), date(2025, 10, 31)),
+                (date(2025, 10, 31), date(2026, 4, 30)),
+            ],
+        ),
+        date(2024, 1, 31): (
+            date(2026, 1, 31),
+            [
+                (date(2024, 1, 31), date(2024, 7, 31)),
+                (date(2024, 7, 31), date(2025, 1, 31)),
+                (date(2025, 1, 31), date(2025, 7, 31)),
+                (date(2025, 7, 31), date(2026, 1, 31)),
+            ],
+        ),
+    }
+
+    for start, (maturity, expected_pairs) in expected_dates_by_start.items():
         sched = generate_schedule(
             issue_date=start,
-            maturity_date=date(2027, 2, 28) if start.month == 2 else date(2026, start.month, start.day),
+            maturity_date=maturity,
             frequency=Frequency.SEMI_ANNUAL,
             end_of_month=True,
             business_day_convention=BusinessDayConvention.UNADJUSTED,
         )
-        assert len(sched) >= 4
-        if start.month in (2, 4, 1):
-            # All EOM dates land on >= 28th of month
-            assert all(p.accrual_end.day >= 28 for p in sched)
+        assert [(p.accrual_start, p.accrual_end) for p in sched] == expected_pairs
+        assert all(not p.is_stub for p in sched)
+        assert all(p.accrual_end.day >= 28 for p in sched)
+
+        for dc in (DayCountConvention.THIRTY_E_360, DayCountConvention.THIRTY_360_US):
+            bond = BondTermSheet(
+                bond_id=f"EOM-{start.isoformat()}-{dc.name}",
+                face_value=Decimal("100"),
+                coupon_rate=Decimal("0.05"),
+                issue_date=start,
+                maturity_date=maturity,
+                frequency=Frequency.SEMI_ANNUAL,
+                day_count=dc,
+                end_of_month=True,
+                business_day_convention=BusinessDayConvention.UNADJUSTED,
+            )
+            cfs = build_cashflows(bond)
+            assert [(cf.accrual_start, cf.accrual_end) for cf in cfs.cashflows] == expected_pairs
+            assert [cf.coupon_amount for cf in cfs.cashflows] == [Decimal("2.5")] * len(expected_pairs)
 
 
 def test_empty_batch_and_numpy_only_and_decimal_only_modes_f10() -> None:

@@ -88,19 +88,21 @@ def _generate_backward_dates(
     end: date,
     step_months: int,
     end_of_month: bool,
-) -> list[date]:
-    """Step backward from `end` to `start`, prepending `start` if misaligned."""
+) -> tuple[list[date], bool, date | None]:
+    """Step backward from `end` to `start`, returning `(dates, is_front_stub, notional_prev)`."""
     dates_desc: list[date] = [end]
     k = 1
     while True:
         candidate = add_months(end, -k * step_months, end_of_month)
         if candidate <= start:
+            is_stub = candidate < start
+            notional_prev = candidate if is_stub else None
             dates_desc.append(start)
             break
         dates_desc.append(candidate)
         k += 1
     dates_desc.reverse()
-    return dates_desc
+    return dates_desc, is_stub, notional_prev
 
 
 def _generate_forward_dates(
@@ -108,18 +110,20 @@ def _generate_forward_dates(
     end: date,
     step_months: int,
     end_of_month: bool,
-) -> list[date]:
-    """Step forward from `start` to `end`, appending `end` if misaligned."""
+) -> tuple[list[date], bool, date | None]:
+    """Step forward from `start` to `end`, returning `(dates, is_back_stub, notional_next)`."""
     dates_asc: list[date] = [start]
     k = 1
     while True:
         candidate = add_months(start, k * step_months, end_of_month)
         if candidate >= end:
+            is_stub = candidate > end
+            notional_next = candidate if is_stub else None
             dates_asc.append(end)
             break
         dates_asc.append(candidate)
         k += 1
-    return dates_asc
+    return dates_asc, is_stub, notional_next
 
 
 def generate_schedule(
@@ -193,43 +197,106 @@ def generate_schedule(
         anchor = first_coupon_date
     effective_eom = end_of_month and is_last_day_of_month(anchor)
 
-    # Assemble strictly increasing unadjusted boundary dates.
+    # Assemble strictly increasing unadjusted boundary dates and preserve anchor-grid
+    # alignment so non-EOM 29th/30th dates clamped in February are not misflagged as stubs.
+    front_stub = False
+    front_ref: tuple[date, date] | None = None
+    back_stub = False
+    back_ref: tuple[date, date] | None = None
+
     if first_coupon_date is not None and penultimate_coupon_date is not None:
         if first_coupon_date == penultimate_coupon_date:
             mid = [first_coupon_date]
+            mid_misaligned = False
         else:
-            mid = (
+            mid, mid_misaligned, _ = (
                 _generate_backward_dates(first_coupon_date, penultimate_coupon_date, step, effective_eom)
                 if direction == StubDirection.BACKWARD
                 else _generate_forward_dates(first_coupon_date, penultimate_coupon_date, step, effective_eom)
             )
         unadj = [issue_date, *mid, maturity_date]
+        expected_prev = (
+            add_months(penultimate_coupon_date, -len(mid) * step, effective_eom)
+            if direction == StubDirection.BACKWARD and not mid_misaligned
+            else add_months(first_coupon_date, -step, effective_eom)
+        )
+        expected_next = (
+            add_months(first_coupon_date, len(mid) * step, effective_eom)
+            if direction == StubDirection.FORWARD and not mid_misaligned
+            else add_months(penultimate_coupon_date, step, effective_eom)
+        )
+        if issue_date != expected_prev:
+            front_stub = True
+            front_ref = (expected_prev, first_coupon_date)
+        if maturity_date != expected_next:
+            back_stub = True
+            back_ref = (penultimate_coupon_date, expected_next)
     elif first_coupon_date is not None:
         if first_coupon_date == maturity_date:
             unadj = [issue_date, maturity_date]
+            expected_prev = add_months(maturity_date, -step, effective_eom)
+            if issue_date != expected_prev:
+                front_stub = True
+                front_ref = (expected_prev, maturity_date)
         else:
-            tail = (
+            tail, tail_misaligned, tail_ref = (
                 _generate_backward_dates(first_coupon_date, maturity_date, step, effective_eom)
                 if direction == StubDirection.BACKWARD
                 else _generate_forward_dates(first_coupon_date, maturity_date, step, effective_eom)
             )
             unadj = [issue_date, *tail]
+            expected_prev = (
+                add_months(maturity_date, -len(tail) * step, effective_eom)
+                if direction == StubDirection.BACKWARD and not tail_misaligned
+                else add_months(first_coupon_date, -step, effective_eom)
+            )
+            if issue_date != expected_prev:
+                front_stub = True
+                front_ref = (expected_prev, first_coupon_date)
+            if direction == StubDirection.FORWARD and tail_misaligned:
+                assert tail_ref is not None
+                back_stub = True
+                back_ref = (unadj[-2], tail_ref)
     elif penultimate_coupon_date is not None:
         if penultimate_coupon_date == issue_date:
             unadj = [issue_date, maturity_date]
+            expected_next = add_months(issue_date, step, effective_eom)
+            if maturity_date != expected_next:
+                back_stub = True
+                back_ref = (issue_date, expected_next)
         else:
-            head = (
+            head, head_misaligned, head_ref = (
                 _generate_backward_dates(issue_date, penultimate_coupon_date, step, effective_eom)
                 if direction == StubDirection.BACKWARD
                 else _generate_forward_dates(issue_date, penultimate_coupon_date, step, effective_eom)
             )
             unadj = [*head, maturity_date]
+            expected_next = (
+                add_months(issue_date, len(head) * step, effective_eom)
+                if direction == StubDirection.FORWARD and not head_misaligned
+                else add_months(penultimate_coupon_date, step, effective_eom)
+            )
+            if maturity_date != expected_next:
+                back_stub = True
+                back_ref = (penultimate_coupon_date, expected_next)
+            if direction == StubDirection.BACKWARD and head_misaligned:
+                assert head_ref is not None
+                front_stub = True
+                front_ref = (head_ref, unadj[1])
     else:
-        unadj = (
+        unadj, misaligned, boundary_ref = (
             _generate_backward_dates(issue_date, maturity_date, step, effective_eom)
             if direction == StubDirection.BACKWARD
             else _generate_forward_dates(issue_date, maturity_date, step, effective_eom)
         )
+        if misaligned:
+            assert boundary_ref is not None
+            if direction == StubDirection.BACKWARD:
+                front_stub = True
+                front_ref = (boundary_ref, unadj[1])
+            else:
+                back_stub = True
+                back_ref = (unadj[-2], boundary_ref)
 
     # Deduplicate defensive guard while validating strict monotonic ordering.
     cleaned: list[date] = [unadj[0]]
@@ -256,22 +323,16 @@ def generate_schedule(
         )
         pay_dt = adjust_business_day(raw_end, business_day_convention, calendar)
 
-        # Determine notional regular reference period [ref_start, ref_end] for ACT/ACT ICMA.
-        is_front = i == 0
-        is_back = i == n_periods - 1
-        expected_prev = add_months(raw_end, -step, effective_eom)
-        expected_next = add_months(raw_start, step, effective_eom)
-
-        is_stub = False
-        if is_front and raw_start != expected_prev:
+        if i == 0 and front_stub:
+            assert front_ref is not None
             is_stub = True
-            ref_start = expected_prev
-            ref_end = raw_end
-        elif is_back and raw_end != expected_next:
+            ref_start, ref_end = front_ref
+        elif i == n_periods - 1 and back_stub:
+            assert back_ref is not None
             is_stub = True
-            ref_start = raw_start
-            ref_end = expected_next
+            ref_start, ref_end = back_ref
         else:
+            is_stub = False
             ref_start = acc_start
             ref_end = acc_end
 

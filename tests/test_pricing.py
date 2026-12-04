@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import calendar as stdlib_calendar
 from datetime import date
 from decimal import Decimal
+from fractions import Fraction
 
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from bondengine.cashflows import build_cashflows
-from bondengine.config import DIRTY_CLEAN_IDENTITY_TOL, ZERO
+from bondengine.config import DECIMAL_CONTEXT, DIRTY_CLEAN_IDENTITY_TOL, ZERO
+from bondengine.conventions.calendars import HolidayCalendar
 from bondengine.conventions.daycount import DayCountConvention
 from bondengine.errors import ScheduleError, ValidationError
 from bondengine.instruments import (
@@ -208,3 +211,126 @@ def test_price_strictly_decreasing_and_convex_in_yield_f3(
     assert p1 > p2
     assert dp1 < ZERO
     assert d2p1 > ZERO
+
+
+def _stdlib_30e_360(s: date, e: date) -> Fraction:
+    d1 = 30 if s.day == 31 else s.day
+    d2 = 30 if e.day == 31 else e.day
+    return Fraction(360 * (e.year - s.year) + 30 * (e.month - s.month) + (d2 - d1), 360)
+
+
+def _stdlib_bond_d_reference(*, end_of_month: bool) -> tuple[float, float, float]:
+    """Independent stdlib-only textbook calculation for Bond (d) with flat 2.5 regular coupons."""
+    def add_m(anchor: date, months: int) -> date:
+        tot = (anchor.year * 12 + anchor.month - 1) + months
+        yy, mm0 = divmod(tot, 12)
+        mm = mm0 + 1
+        ld = stdlib_calendar.monthrange(yy, mm)[1]
+        a_ld = stdlib_calendar.monthrange(anchor.year, anchor.month)[1]
+        dd = ld if (end_of_month and anchor.day == a_ld) else min(anchor.day, ld)
+        return date(yy, mm, dd)
+
+    settle = date(2025, 3, 15)
+    dates = [add_m(date(2019, 2, 28), 6 * k) for k in range(21)]
+    cur = next(i for i in range(20) if dates[i] <= settle < dates[i + 1])
+    w = float((_stdlib_30e_360(settle, dates[cur + 1]) / _stdlib_30e_360(dates[cur], dates[cur + 1])) / 2)
+    accrued = 100.0 * 0.05 * float(_stdlib_30e_360(dates[cur], settle))
+    base = 1.0 + 0.044 / 2.0
+    dirty = sum(
+        (102.5 if idx == 19 else 2.5) / (base ** (2.0 * (w + j * 0.5)))
+        for j, idx in enumerate(range(cur, 20))
+    )
+    return dirty, accrued, dirty - accrued
+
+
+def test_bond_d_matches_stdlib_30e_360_within_1e_9() -> None:
+    """Bond (d) regression: regular coupons stay flat 2.5 and match stdlib dirty/clean/accrued within 1e-9."""
+    cal = HolidayCalendar(name="NONE")
+    settle = date(2025, 3, 15)
+    y = Decimal("0.044")
+
+    for eom in (False, True):
+        bond = BondTermSheet(
+            bond_id=f"BOND-D-EOM-{eom}",
+            face_value=Decimal("100"),
+            coupon_rate=Decimal("0.05"),
+            issue_date=date(2019, 2, 28),
+            maturity_date=date(2029, 2, 28),
+            frequency=Frequency.SEMI_ANNUAL,
+            day_count=DayCountConvention.THIRTY_E_360,
+            end_of_month=eom,
+        )
+        sched = build_cashflows(bond, cal)
+        assert all(not cf.is_stub for cf in sched.cashflows)
+        assert all(cf.coupon_amount == Decimal("2.5") for cf in sched.cashflows)
+
+        res = price_bond_from_yield(bond, settle, y, calendar=cal, schedule=sched)
+        std_dirty, std_acc, std_clean = _stdlib_bond_d_reference(end_of_month=eom)
+        assert abs(float(res.dirty_price_exact) - std_dirty) < 1e-9
+        assert abs(float(res.accrued_interest_exact) - std_acc) < 1e-9
+        assert abs(float(res.clean_price_exact) - std_clean) < 1e-9
+
+
+def test_equal_regular_coupons_all_daycounts_eom_and_anchors_29_30_31() -> None:
+    """All 6 day counts pay equal regular coupons (face * c / f) across Feb 28/29 and 29th/30th/31st anchors."""
+    specs = [
+        ("MAT-FEB28-EOM", date(2019, 2, 28), date(2029, 2, 28), Frequency.SEMI_ANNUAL, True),
+        ("MAT-FEB29-EOM", date(2020, 2, 29), date(2028, 2, 29), Frequency.SEMI_ANNUAL, True),
+        ("ANCHOR-29-EOM-FEB", date(2023, 2, 28), date(2028, 2, 29), Frequency.SEMI_ANNUAL, True),
+        ("ANCHOR-29-AUG", date(2024, 8, 29), date(2026, 8, 29), Frequency.SEMI_ANNUAL, True),
+        ("ANCHOR-30-APR-EOM", date(2024, 4, 30), date(2026, 4, 30), Frequency.SEMI_ANNUAL, True),
+        ("ANCHOR-30-AUG", date(2024, 8, 30), date(2026, 8, 30), Frequency.SEMI_ANNUAL, True),
+        ("ANCHOR-31-JAN-EOM", date(2024, 1, 31), date(2026, 1, 31), Frequency.SEMI_ANNUAL, True),
+        ("ANCHOR-31-MAY-Q-EOM", date(2024, 5, 31), date(2026, 5, 31), Frequency.QUARTERLY, True),
+    ]
+    for dc in DayCountConvention:
+        for name, issue, maturity, freq, eom in specs:
+            bond = BondTermSheet(
+                bond_id=f"{name}-{dc.name}",
+                face_value=Decimal("100"),
+                coupon_rate=Decimal("0.05"),
+                issue_date=issue,
+                maturity_date=maturity,
+                frequency=freq,
+                day_count=dc,
+                end_of_month=eom,
+            )
+            sched = build_cashflows(bond)
+            expected_cpn = DECIMAL_CONTEXT.divide(
+                DECIMAL_CONTEXT.multiply(Decimal("100"), Decimal("0.05")),
+                Decimal(int(freq)),
+            )
+            assert all(not cf.is_stub for cf in sched.cashflows), (dc, name)
+            assert all(cf.coupon_amount == expected_cpn for cf in sched.cashflows), (dc, name)
+
+        # Par bond invariant on EOM coupon date holds across all six day-count conventions
+        par_eom = BondTermSheet(
+            bond_id=f"PAR-EOM-{dc.name}",
+            face_value=Decimal("100"),
+            coupon_rate=Decimal("0.074"),
+            issue_date=date(2024, 2, 29),
+            maturity_date=date(2028, 2, 29),
+            frequency=Frequency.SEMI_ANNUAL,
+            day_count=dc,
+            end_of_month=True,
+        )
+        par_res = price_bond_from_yield(par_eom, date(2025, 8, 31), Decimal("0.074"))
+        assert par_res.clean_price == Decimal("100.000000"), dc
+
+
+def test_stub_periods_still_prorate_by_dcf_while_regular_stay_flat() -> None:
+    """Front stub uses DCF proration while all subsequent regular periods pay face * c / f."""
+    bond = BondTermSheet(
+        bond_id="STUB-VS-REG",
+        face_value=Decimal("100"),
+        coupon_rate=Decimal("0.06"),
+        issue_date=date(2024, 3, 1),
+        maturity_date=date(2026, 1, 15),
+        frequency=Frequency.SEMI_ANNUAL,
+        day_count=DayCountConvention.THIRTY_E_360,
+    )
+    sched = build_cashflows(bond)
+    assert sched.cashflows[0].is_stub is True
+    assert sched.cashflows[0].coupon_amount < Decimal("3")
+    assert all(not cf.is_stub for cf in sched.cashflows[1:])
+    assert all(cf.coupon_amount == Decimal("3") for cf in sched.cashflows[1:])

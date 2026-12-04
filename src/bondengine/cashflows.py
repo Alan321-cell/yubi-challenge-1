@@ -117,6 +117,7 @@ def build_cashflows(
     total_coupons = ZERO
     total_principal = ZERO
     last_index = len(periods) - 1
+    freq_dec = Decimal(int(bond.frequency))
 
     for p in periods:
         dcf = year_fraction_decimal(
@@ -128,10 +129,18 @@ def build_cashflows(
             frequency=int(bond.frequency),
             end_of_month=bond.end_of_month,
         )
-        coupon_amt = DECIMAL_CONTEXT.multiply(
-            DECIMAL_CONTEXT.multiply(outstanding, bond.coupon_rate),
-            dcf,
-        )
+        # Regular periods pay contractual fixed coupon outstanding * c / f regardless of
+        # calendar/EOM DCF variance; only stub periods and accrued interest prorate via DCF.
+        if p.is_stub:
+            coupon_amt = DECIMAL_CONTEXT.multiply(
+                DECIMAL_CONTEXT.multiply(outstanding, bond.coupon_rate),
+                dcf,
+            )
+        else:
+            coupon_amt = DECIMAL_CONTEXT.divide(
+                DECIMAL_CONTEXT.multiply(outstanding, bond.coupon_rate),
+                freq_dec,
+            )
         if bond.instrument_type == InstrumentType.AMORTIZING:
             principal_amt = amort_by_period.get(p.index, ZERO)
         else:
