@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["**"]
   pull_request:
-    branches: ["main"]
+  workflow_dispatch:
 
 jobs:
   test-and-lint:
@@ -29,10 +29,18 @@ jobs:
 
   docker-verify:
     runs-on: ubuntu-latest
-    needs: test-and-lint
     steps:
       - uses: actions/checkout@v4
       - name: Build production Docker image
         run: docker build -t yubi-p1:ci .
       - name: Run Docker container offline on sample evaluation data
         run: docker run --rm --network=none yubi-p1:ci
+
+  fresh-machine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run make test on fresh Ubuntu machine
+        run: make test
+      - name: Run make run on fresh Ubuntu machine
+        run: make run

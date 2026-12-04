@@ -1,0 +1,167 @@
+{
+  "decimal_1k": {
+    "bonds_per_sec": 133.3932713766052,
+    "n_bonds": 1000,
+    "per_bond_latency": {
+      "mean_ms": 7.495065899999999,
+      "p50_ms": 7.1806,
+      "p95_ms": 16.199959999999997,
+      "p99_ms": 19.587142
+    },
+    "total_seconds": 7.49663
+  },
+  "environment": {
+    "cpu_count": 12,
+    "machine": "AMD64",
+    "numpy_version": "2.5.5",
+    "os": "Windows-11-10.0.26200-SP0",
+    "python_version": "3.12.16",
+    "seed": 20261204,
+    "workload_assumption": "50% yield-quoted / 50% clean-price-quoted (2..20 semi/annual/quarterly periods)"
+  },
+  "numpy_100k": {
+    "batch_latency": {
+      "mean_ms": 531.8428,
+      "p50_ms": 533.2442,
+      "p95_ms": 539.09825,
+      "p99_ms": 539.61861
+    },
+    "bonds_per_sec": 187531.34117539396,
+    "median_seconds": 0.5332442,
+    "n_bonds": 100000,
+    "workers": 1
+  },
+  "numpy_1k": {
+    "batch_latency": {
+      "mean_ms": 4.7959,
+      "p50_ms": 4.7766,
+      "p95_ms": 4.89882,
+      "p99_ms": 4.9225639999999995
+    },
+    "bonds_per_sec": 209353.93376041536,
+    "median_seconds": 0.0047766,
+    "n_bonds": 1000,
+    "workers": 1
+  },
+  "numpy_1m": {
+    "batch_latency": {
+      "mean_ms": 5126.2577,
+      "p50_ms": 5126.2577,
+      "p95_ms": 5147.344700000001,
+      "p99_ms": 5149.2191
+    },
+    "bonds_per_sec": 195074.0790889229,
+    "median_seconds": 5.1262577,
+    "n_bonds": 1000000,
+    "workers": 1
+  },
+  "speedup_numpy_vs_decimal_1k": 1569.4489804463426,
+  "worker_scaling_100k": [
+    {
+      "batch_latency": {
+        "mean_ms": 511.30740000000003,
+        "p50_ms": 511.30740000000003,
+        "p95_ms": 528.57732,
+        "p99_ms": 530.112424
+      },
+      "bonds_per_sec": 195577.0638171871,
+      "median_seconds": 0.5113074,
+      "n_bonds": 100000,
+      "speedup_vs_1w": 1.0429033493354487,
+      "workers": 1
+    },
+    {
+      "batch_latency": {
+        "mean_ms": 1077.15275,
+        "p50_ms": 1077.15275,
+        "p95_ms": 1086.924995,
+        "p99_ms": 1087.793639
+      },
+      "bonds_per_sec": 92837.34363580281,
+      "median_seconds": 1.07715275,
+      "n_bonds": 100000,
+      "speedup_vs_1w": 0.49504975037198756,
+      "workers": 2
+    },
+    {
+      "batch_latency": {
+        "mean_ms": 1060.8323500000001,
+        "p50_ms": 1060.8323500000001,
+        "p95_ms": 1116.155125,
+        "p99_ms": 1121.072705
+      },
+      "bonds_per_sec": 94265.60191155557,
+      "median_seconds": 1.06083235,
+      "n_bonds": 100000,
+      "speedup_vs_1w": 0.5026658547884592,
+      "workers": 4
+    },
+    {
+      "batch_latency": {
+        "mean_ms": 1121.1664,
+        "p50_ms": 1121.1664,
+        "p95_ms": 1132.80619,
+        "p99_ms": 1133.840838
+      },
+      "bonds_per_sec": 89192.82632800983,
+      "median_seconds": 1.1211664,
+      "n_bonds": 100000,
+      "speedup_vs_1w": 0.4756155732101854,
+      "workers": 8
+    }
+  ],
+  "worker_scaling_1m": [
+    {
+      "batch_latency": {
+        "mean_ms": 5109.5302,
+        "p50_ms": 5109.5302,
+        "p95_ms": 5109.5302,
+        "p99_ms": 5109.5302
+      },
+      "bonds_per_sec": 195712.70955595878,
+      "median_seconds": 5.1095302,
+      "n_bonds": 1000000,
+      "speedup_vs_1w": 1.0032737843490973,
+      "workers": 1
+    },
+    {
+      "batch_latency": {
+        "mean_ms": 3971.0633,
+        "p50_ms": 3971.0633,
+        "p95_ms": 3971.0633,
+        "p99_ms": 3971.0633
+      },
+      "bonds_per_sec": 251821.722408706,
+      "median_seconds": 3.9710633,
+      "n_bonds": 1000000,
+      "speedup_vs_1w": 1.2909030435248916,
+      "workers": 2
+    },
+    {
+      "batch_latency": {
+        "mean_ms": 2951.0012,
+        "p50_ms": 2951.0012,
+        "p95_ms": 2951.0012,
+        "p99_ms": 2951.0012
+      },
+      "bonds_per_sec": 338868.04247995565,
+      "median_seconds": 2.9510012,
+      "n_bonds": 1000000,
+      "speedup_vs_1w": 1.7371249120467998,
+      "workers": 4
+    },
+    {
+      "batch_latency": {
+        "mean_ms": 2980.8057,
+        "p50_ms": 2980.8057,
+        "p95_ms": 2980.8057,
+        "p99_ms": 2980.8057
+      },
+      "bonds_per_sec": 335479.76642690937,
+      "median_seconds": 2.9808057,
+      "n_bonds": 1000000,
+      "speedup_vs_1w": 1.7197557358401456,
+      "workers": 8
+    }
+  ]
+}

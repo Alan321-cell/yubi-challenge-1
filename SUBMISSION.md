@@ -33,7 +33,7 @@ Proven automatically across 47 pytest/Hypothesis tests:
 - Edge cases: leap EOM (Feb 29, 1900 vs 2000), short/long stubs, ex-coupon negative accrued, matured bonds, 100Y duration, single CF, negative yields, empty/single-tier/undersubscribed books, and typed validation errors.
 
 ## 6. Empirical Benchmarks & Performance Metrics
-**Environment:** AMD Ryzen 5 6600H (6C/12T), 15.24 GB RAM, Windows 11, Python 3.12.16, NumPy 2.5.5, seed `20261204` (50% yield-quoted / 50% clean-price-quoted, 2–20 periods):
+**Environment (`benchmarks/results_windows_ryzen5_6600h.json`):** AMD Ryzen 5 6600H (6C/12T), 15.24 GB RAM, Windows 11, Python 3.12.16, NumPy 2.5.5, seed `20261204` (50% yield-quoted / 50% clean-price-quoted, 2–20 periods):
 - **Decimal (1k):** `133.4 bonds/s` (`7.497s`; p50 `7.181 ms`, p95 `16.200 ms`, p99 `19.587 ms`).
 - **NumPy (1k / 100k / 1M, 1w):** `209,354 bonds/s` (`4.78 ms`, **1,569.4x speedup**), `187,531 bonds/s` (`0.533s`, p99 `539.6 ms`), `195,074 bonds/s` (`5.126s`, p99 `5.149 s`).
 - **Worker Scaling (100k):** `1w=0.511s`, `2w=1.077s (0.50x)`, `4w=1.061s (0.50x)`, `8w=1.121s (0.48x)` (`spawn` IPC > compute).
@@ -41,7 +41,7 @@ Proven automatically across 47 pytest/Hypothesis tests:
 - **Sample Pipeline:** `make run` processes 36 heterogeneous bonds + curve + orderbook in `628.74 ms` (`max |diff| = 7.816e-13`; `clearing_price=99.20`, `clearing_yield=0.07364442`, OLS $\hat{\varepsilon}=-16.1507$, 95% CI `[-17.5470, -14.7544]`).
 
 ## 7. Trade-Off Analysis & Scalability Limits
-Pure-Python `Decimal` enforces audit precision at ~1,570x lower speed than NumPy; `spawn` pickling (~320 MB at 1M rows) caps scaling past 4 workers. **At 10x scale (10M bonds):** (1) replace IPC pickling with `multiprocessing.shared_memory`/Arrow buffers, (2) move `evaluate_vectorized_chunk` to a Rust/PyO3 SIMD kernel, and (3) stream columnar Parquet via persistent worker pools.
+Pure-Python `Decimal` enforces audit precision at ~1,570x lower speed than NumPy; `spawn` pickling (344.29 MiB measured IPC payload across 31 chunks at 1M rows) caps scaling past 4 workers. **At 10x scale (10M bonds):** (1) replace IPC pickling with `multiprocessing.shared_memory`/Arrow buffers, (2) move `evaluate_vectorized_chunk` to a Rust/PyO3 SIMD kernel, and (3) stream columnar Parquet via persistent worker pools.
 
 ## 8. AI Assistance Audit Log
 **Tools:** Antigravity IDE Agent (Gemini 4 Hydrogen XHigh) verified by `pytest`, `hypothesis`, `mypy --strict`, `ruff`, and stdlib closed-form checks.
