@@ -3,8 +3,8 @@
 This log records genuine bugs, flawed assumptions, or subtle numerical/financial issues encountered and fixed during construction of **Problem 1 — High-Precision Bond Pricing Engine**. Every entry reflects an actual observed failure or design correction during autonomous development.
 
 ## Toolchain
-- Assistant: Antigravity IDE `44.9.1`, model `gemini-4-hydrogen-xhigh` (`antigravity_state.pbtxt`: `MODEL_PLACEHOLDER_M528`; initial turns 1–10: `gemini-4-hydrogen-high`)
-- Advisory / review tools: Claude (Anthropic) and one other AI assistant advised on design and reviewed outputs.
+- Assistant: Antigravity IDE 44.9.1, model Gemini 4 Hydrogen Extra High
+- Advisory / review tools: Claude (Anthropic) and ChatGPT (OpenAI) advised on design and reviewed outputs.
 - Verification harness: `pytest`, `hypothesis`, `mypy --strict`, `ruff`, and standalone stdlib hand-verification scripts.
 
 ## Entries

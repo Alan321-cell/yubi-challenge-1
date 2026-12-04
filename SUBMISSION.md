@@ -1,8 +1,8 @@
 **Submission Header:** Problem 1 - High-Precision Bond Pricing Engine
-**Candidate Name:** [PLACEHOLDER - human fills]
-**Institution & Roll Identifier:** [PLACEHOLDER - College Name | Roll Number]
-**GitHub Repository Link:** [PLACEHOLDER]
-**Target Commit Hash:** [PLACEHOLDER - 7 to 40 char SHA]
+**Candidate Name:** Alan Pramod
+**Institution & Roll Identifier:** VIT Bhopal University | 23BSA10149
+**GitHub Repository Link:** https://github.com/Alan321-cell/yubi-challenge-1
+**Target Commit Hash:** f1520dc9be700d89c4ea6f9785c2c76f24115897 (header-only commit follows; code identical)
 
 ## 1. Problem Definition
 Institutional debt platforms require a deterministic, high-throughput bond pricing engine handling heterogeneous term sheets, day-count conventions, holiday calendars, yield curves, and demand elasticity while remaining immune to floating-point drift and solver divergence.
@@ -44,6 +44,6 @@ Proven automatically across 50 pytest/Hypothesis tests:
 Pure-Python `Decimal` enforces audit precision at ~1,570x lower speed than NumPy; `spawn` pickling (344.29 MiB measured IPC payload across 31 chunks at 1M rows) caps scaling past 4 workers. **At 10x scale (10M bonds):** (1) replace IPC pickling with `multiprocessing.shared_memory`/Arrow buffers, (2) move `evaluate_vectorized_chunk` to a Rust/PyO3 SIMD kernel, and (3) stream columnar Parquet via persistent worker pools.
 
 ## 8. AI Assistance Audit Log
-Tools: Antigravity IDE 44.9.1 (gemini-4-hydrogen-xhigh) generated the code; Claude (Anthropic) and one other AI assistant advised on design and reviewed outputs. Verification: pytest, hypothesis, mypy --strict, ruff.
+Tools: Antigravity IDE 44.9.1 with model Gemini 4 Hydrogen Extra High generated the code; Claude (Anthropic) and ChatGPT (OpenAI) advised on design and reviewed outputs. Verification: pytest, hypothesis, mypy --strict, ruff.
 Regular coupons under EOM (AI_LOG Entry 3): An independent stdlib check I requested on Bond (d) (2019-02-28..2029-02-28, 5% semi-annual 30E/360, settle 2025-03-15, y 4.4%) differed from the engine by +1.5e-4 dirty (102.389192 vs 102.389042). Two effects nearly cancelled: (1) the engine's EOM schedule rolled coupons to month-end (Aug 31), a convention my reference script did not apply (-2.31e-3); (2) a genuine AI bug: coupons were outstanding*c*DCF, paying alternating 2.527778/2.472222 instead of 2.5 (+2.46e-3), which also priced par bond EOM-LEAP-FEB29 at 99.906. Fix: cashflows.py pays outstanding*c/f for regular periods, DCF only for stubs and accrued; schedule.py stub detection now uses anchor-grid alignment. Regression tests assert exact dates, coupons and <1e-9 parity.
 Decimal context (Entry 1): unary -x and += used global prec=28; replaced with DECIMAL_CONTEXT.minus/.add.
