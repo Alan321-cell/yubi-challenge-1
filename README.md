@@ -100,6 +100,11 @@ uv run --locked python -m bondengine \
 
 ## Stated Modeling Assumptions
 
+### Conventions
+- **Regular vs. stub coupons**: Regular periods pay contractual `outstanding * coupon_rate / frequency` under every day-count convention; only stub periods and accrued interest prorate via the day-count fraction.
+- **Discounting & final period**: Remaining cash flows discount as `(1 + y / f)^(-f * t)` down to maturity, with no simple-interest switch in the final period.
+- **EOM first-period fraction**: For regular periods on EOM (and non-EOM) schedules, the first-period year fraction is `w = (DCF_remaining / DCF_full_period) / f`, where `DCF_remaining = DCF(settlement, accrual_end)` and `DCF_full_period = DCF(accrual_start, accrual_end)`.
+
 1. **Price Elasticity of Demand (Dual Implementation)**:
    - *(a) Primary / Secondary Order-Book Elasticity* (`demand.py`): Fits $Q = Q_0 (P/P_0)^{\varepsilon}$ via OLS on $(\ln P, \ln Q)$ across empirical cumulative demand tiers with Student-$t$ 95% confidence interval; also computes empirical secant step elasticity $\varepsilon(P^*) = (P^*/Q^*)(dQ/dP)$, highest clearing price $P^*$ achieving $Q(P^*) \ge Q_{\text{target}}$, clearing yield $y^*$ via `solve_yield_from_price`, and marginal price impact $dP/dQ$.
    - *(b) Yield-to-Price Sensitivity* (`risk.py`): Computes analytic bond price elasticity to yield $\varepsilon_y = (dP/dy)(y/P_{\text{dirty}}) = -\text{ModifiedDuration} \cdot y$.

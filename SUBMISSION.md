@@ -25,7 +25,7 @@ Includes a structured terminal summary report (prices, YTM, risk, Z-spread, pari
 - **Batch Engine (`batch.py`):** Structure-of-Arrays `float64` chunks (32k rows) with `spawn` multiprocessing reassembled by original index.
 
 ## 5. Invariants, Concurrency & Edge Conditions
-Proven automatically across 47 pytest/Hypothesis tests:
+Proven automatically across 50 pytest/Hypothesis tests:
 - Round-trip `price(yield(price))` within `1e-10` from `-5%` to `+80%` yields.
 - Dirty = Clean + Accrued (`<= 1e-9`), par clean == 100 on coupon dates, strict monotonicity ($P'<0$) and convexity ($P''>0$).
 - Decimal vs NumPy parity `<= 1e-8` per 100 face across 10,000+ random bonds.
@@ -38,12 +38,12 @@ Proven automatically across 47 pytest/Hypothesis tests:
 - **NumPy (1k / 100k / 1M, 1w):** `209,354 bonds/s` (`4.78 ms`, **1,569.4x speedup**), `187,531 bonds/s` (`0.533s`, p99 `539.6 ms`), `195,074 bonds/s` (`5.126s`, p99 `5.149 s`).
 - **Worker Scaling (100k):** `1w=0.511s`, `2w=1.077s (0.50x)`, `4w=1.061s (0.50x)`, `8w=1.121s (0.48x)` (`spawn` IPC > compute).
 - **Worker Scaling (1M):** `1w=5.110s`, `2w=3.971s (1.29x)`, `4w=2.951s (1.74x, 338,868 bonds/s)`, `8w=2.981s (1.72x)`.
-- **Sample Pipeline:** `make run` processes 36 heterogeneous bonds + curve + orderbook in `628.74 ms` (`max |diff| = 7.816e-13`; `clearing_price=99.20`, `clearing_yield=0.07364442`, OLS $\hat{\varepsilon}=-16.1507$, 95% CI `[-17.5470, -14.7544]`).
+- **Sample Pipeline:** `make run` processes 36 heterogeneous bonds + curve + orderbook in `582.40 ms` (Output SHA-256 `df4690d10d14a6eb44369b13ca47cf4ad0091dd6983a6e503347d25d8884730b`, `EOM-LEAP-FEB29=100.000000`, `max |diff| = 7.816e-13`; `clearing_price=99.20`, `clearing_yield=0.07364442`, OLS $\hat{\varepsilon}=-16.1507$, 95% CI `[-17.5470, -14.7544]`).
 
 ## 7. Trade-Off Analysis & Scalability Limits
 Pure-Python `Decimal` enforces audit precision at ~1,570x lower speed than NumPy; `spawn` pickling (344.29 MiB measured IPC payload across 31 chunks at 1M rows) caps scaling past 4 workers. **At 10x scale (10M bonds):** (1) replace IPC pickling with `multiprocessing.shared_memory`/Arrow buffers, (2) move `evaluate_vectorized_chunk` to a Rust/PyO3 SIMD kernel, and (3) stream columnar Parquet via persistent worker pools.
 
 ## 8. AI Assistance Audit Log
-**Tools:** Antigravity IDE Agent (Gemini 4 Hydrogen XHigh) verified by `pytest`, `hypothesis`, `mypy --strict`, `ruff`, and stdlib closed-form checks.
-- **Stage 3 Bug Fixed:** Generated unary `-DECIMAL_CONTEXT.multiply(...)` and `+=` in `cashflows.py`, `pricing.py`, `risk.py`, and `curve.py`. Tests failed by `5.924e-28` / `1.42e-30` because Python's `Decimal.__neg__()` reads global `prec=28` context instead of `DECIMAL_CONTEXT` (`prec=34`), truncating precision. Replaced with `DECIMAL_CONTEXT.minus(...)` and `.add(...)`.
-- **Stage 6 Audit:** Corrected mental estimate in `STREET_MID_PERIOD_30_360` fixture (`99.655220` -> exact `99.679009`).
+**Tools:** Antigravity IDE `44.9.1` (`gemini-4-hydrogen-xhigh`), verified via `pytest`, `hypothesis`, `mypy --strict`, `ruff`, and stdlib checks.
+- **Regular Coupons Under EOM (`AI_LOG` Entry 3):** Independent stdlib check on Bond (d) (`2019-02-28..2029-02-28`, 5% semi-annual `30E/360`, settle `2025-03-15`, y `4.4%`) exposed a `+1.5e-4` dirty mismatch (`102.389192` vs `102.389042`) from two partly cancelling effects: EOM rolling (`w=165/364` vs `163/360`, `-2.31e-3` to `102.386730`) and `coupon = outstanding*c*DCF` paying alternating `2.527778`/`2.472222` instead of `2.5` (`+2.46e-3`, mispricing `EOM-LEAP-FEB29` below par). Fixed `cashflows.py` (`outstanding*c/f` for regular periods, `DCF` only for stubs/accrued, preserving `accrual_fraction` for `w`) and `schedule.py` anchor alignment; added `<1e-9` Bond (d) and 6-convention EOM tests.
+- **Context Truncation (`AI_LOG` Entry 1):** Replaced unary `-x`/`+=` (global `prec=28`) with `DECIMAL_CONTEXT.minus`/`.add` (`prec=34`), fixing `5.9e-28` drift.
