@@ -30,7 +30,7 @@ docker manifest inspect python:3.12.16-slim-bookworm
    git add SUBMISSION.md
    git commit -m "Finalize candidate details in SUBMISSION.md"
    ```
-2. Grab your frozen commit SHA (only **after** your final commit — updating `Target Commit Hash` inside `SUBMISSION.md` creates a new commit, so either leave `Target Commit Hash` as the parent SHA or omit self-referential hash and send the final `git rev-parse HEAD` SHA to the coordinator!):
+2. Ask your coordinator whether the Target Commit Hash in `SUBMISSION.md` may be the commit just before the final one. After the final commit, send the coordinator `git rev-parse HEAD`:
    ```bash
    git rev-parse HEAD
    ```

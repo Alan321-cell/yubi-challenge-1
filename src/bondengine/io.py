@@ -58,6 +58,20 @@ def load_bonds_file(path: Path) -> list[BondEvaluationCase]:
     return cases
 
 
+def _parse_csv_bool(raw: str | None, field_name: str, row_idx: int) -> bool:
+    """Parse an optional CSV boolean value with strict validation."""
+    if raw is None:
+        return False
+    norm = raw.strip().lower()
+    if norm == "" or norm in {"false", "0", "no"}:
+        return False
+    if norm in {"true", "1", "yes"}:
+        return True
+    raise ValidationError(
+        f"Invalid CSV boolean for {field_name} at row {row_idx}: {raw!r}"
+    )
+
+
 def _load_bonds_csv(path: Path) -> list[BondEvaluationCase]:
     """Load flat bullet/zero-coupon bond cases from a UTF-8 CSV file."""
     try:
@@ -87,7 +101,7 @@ def _load_bonds_csv(path: Path) -> list[BondEvaluationCase]:
             "day_count": row["day_count"],
             "business_day_convention": row.get("business_day_convention") or "MODIFIED_FOLLOWING",
             "calendar_name": row.get("calendar_name") or "WEEKEND_ONLY",
-            "end_of_month": row.get("end_of_month") or False,
+            "end_of_month": _parse_csv_bool(row.get("end_of_month"), "end_of_month", idx),
         }
         case_dict: dict[str, Any] = {
             "bond": bond_dict,

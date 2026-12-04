@@ -118,4 +118,4 @@ uv run --locked python -m bondengine \
 
 - Supports **fixed-rate bullet, zero-coupon, and deterministic amortizing** instruments; floating-rate notes, step-up coupons, embedded call/put options (OAS/YTW), Nelson-Siegel parametric fitting, and key-rate durations are deferred as future work.
 - Windows `ProcessPoolExecutor` uses `spawn` semantics; as measured in `make bench`, process startup and IPC serialization exceed compute below ~300k bonds (`0.50x` at 100k vs `1.74x` at 1M on 4 workers).
-- Docker build/run is verified via `.github/workflows/ci.yml`; if Docker Desktop is not running locally, run `docker build -t yubi-p1 . && docker run --rm --network=none yubi-p1` in a Docker-enabled host.
+- Docker build/run is verified by the CI workflow after pushing to GitHub; if Docker Desktop is not running locally, run `docker build -t yubi-p1 . && docker run --rm --network=none yubi-p1` in a Docker-enabled host.

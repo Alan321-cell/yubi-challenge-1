@@ -37,4 +37,4 @@ RUN mkdir -p /app/outputs && chown -R appuser:appuser /app
 USER appuser
 
 ENTRYPOINT ["python", "-m", "bondengine"]
-CMD ["--bonds", "data/sample_bonds.json", "--curve", "data/sample_curve.json", "--orderbook", "data/sample_orderbook.json", "--output", "outputs/results.json"]
+CMD ["--bonds", "data/sample_bonds.json", "--curve", "data/sample_curve.json", "--orderbook", "data/sample_orderbook.json", "--calendars-dir", "data", "--output", "outputs/results.json"]

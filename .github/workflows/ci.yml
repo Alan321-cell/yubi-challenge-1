@@ -31,10 +31,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
       - name: Build production Docker image
         run: docker build -t yubi-p1:ci .
       - name: Run Docker container offline on sample evaluation data
-        run: docker run --rm --network=none yubi-p1:ci
+        run: |
+          mkdir -p ci_out
+          chmod 777 ci_out
+          docker run --rm --network=none -v "$PWD/ci_out:/app/outputs" yubi-p1:ci
+      - name: Run native make run and verify Docker output SHA-256 parity
+        run: |
+          make run
+          docker_sha=$(sha256sum ci_out/results.json | awk '{print $1}')
+          native_sha=$(sha256sum outputs/results.json | awk '{print $1}')
+          echo "Docker SHA-256: $docker_sha"
+          echo "Native SHA-256: $native_sha"
+          if [ "$docker_sha" != "$native_sha" ]; then
+            echo "Docker output differs from native make run output!" >&2
+            exit 1
+          fi
 
   fresh-machine:
     runs-on: ubuntu-latest
@@ -42,5 +59,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run make test on fresh Ubuntu machine
         run: make test
-      - name: Run make run on fresh Ubuntu machine
-        run: make run
+      - name: Run make run twice on fresh Ubuntu machine and verify SHA-256 determinism
+        run: |
+          make run
+          sha1=$(sha256sum outputs/results.json | awk '{print $1}')
+          make run
+          sha2=$(sha256sum outputs/results.json | awk '{print $1}')
+          echo "Run 1 SHA-256: $sha1"
+          echo "Run 2 SHA-256: $sha2"
+          if [ "$sha1" != "$sha2" ]; then
+            echo "Non-deterministic outputs/results.json across consecutive make run executions!" >&2
+            exit 1
+          fi

@@ -9,9 +9,12 @@ from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
 
+import pytest
+
 from bondengine.cashflows import build_cashflows
 from bondengine.conventions import BusinessDayConvention, HolidayCalendar
 from bondengine.conventions.daycount import DayCountConvention
+from bondengine.errors import ValidationError
 from bondengine.instruments import BondTermSheet
 from bondengine.io import load_bonds_file
 from bondengine.pricing import price_bond_from_yield
@@ -153,3 +156,39 @@ def test_json_and_csv_loaders_default_end_of_month_to_false(tmp_path: Path) -> N
     loaded_csv = load_bonds_file(csv_path)
     assert len(loaded_csv) == 1
     assert loaded_csv[0].bond.end_of_month is False
+
+
+def test_csv_loader_end_of_month_explicit_values_and_validation(tmp_path: Path) -> None:
+    """CSV loader accepts empty/missing, true/1/yes, false/0/no (case-insensitive) and rejects invalid values."""
+    for raw_val, expected in (
+        ("", False),
+        ("   ", False),
+        ("true", True),
+        ("TRUE", True),
+        ("1", True),
+        ("yes", True),
+        ("YES", True),
+        ("false", False),
+        ("FALSE", False),
+        ("0", False),
+        ("no", False),
+        ("NO", False),
+    ):
+        p = tmp_path / f"csv_eom_{len(raw_val)}_{raw_val.strip() or 'blank'}.csv"
+        p.write_text(
+            "bond_id,coupon_rate,issue_date,maturity_date,frequency,day_count,settlement_date,quoted_yield,end_of_month\n"
+            f"CSV-VAL,0.05,2019-02-28,2029-02-28,SEMI_ANNUAL,30E/360,2025-03-15,0.044,{raw_val}\n",
+            encoding="utf-8",
+        )
+        loaded = load_bonds_file(p)
+        assert loaded[0].bond.end_of_month is expected, f"Failed for {raw_val!r}"
+
+    for bad_val in ("maybe", "2", "truthy"):
+        bad_p = tmp_path / f"csv_eom_bad_{bad_val}.csv"
+        bad_p.write_text(
+            "bond_id,coupon_rate,issue_date,maturity_date,frequency,day_count,settlement_date,quoted_yield,end_of_month\n"
+            f"CSV-BAD,0.05,2019-02-28,2029-02-28,SEMI_ANNUAL,30E/360,2025-03-15,0.044,{bad_val}\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(ValidationError):
+            load_bonds_file(bad_p)
