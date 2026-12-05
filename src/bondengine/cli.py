@@ -13,7 +13,7 @@ from bondengine import __version__
 from bondengine.batch import evaluate_cases
 from bondengine.conventions.calendars import CalendarRegistry
 from bondengine.demand import OrderBookAnalysisResult, analyze_order_book_demand
-from bondengine.errors import BondEngineError
+from bondengine.errors import BondEngineError, ValidationError
 from bondengine.io import load_bonds_file, load_curve_file, load_orderbook_file
 from bondengine.report import (
     build_deterministic_payload,
@@ -21,6 +21,38 @@ from bondengine.report import (
     payload_sha256,
     write_results_file,
 )
+
+DEFAULT_CURVE_PATH = Path("data/sample_curve.json")
+DEFAULT_ORDERBOOK_PATH = Path("data/sample_orderbook.json")
+DEFAULT_CALENDARS_DIR = Path("data")
+LARGE_BOTH_WARN_THRESHOLD = 1000
+
+
+def _resolve_optional_path(
+    explicit_path: Path | None,
+    *,
+    skip: bool,
+    flag_name: str,
+    default_path: Path,
+    label: str,
+    is_dir: bool = False,
+) -> Path | None:
+    """Resolve an optional CLI file/dir path; error if an explicit path is missing."""
+    if skip:
+        return None
+    if explicit_path is not None:
+        if not explicit_path.exists() or (is_dir and not explicit_path.is_dir()):
+            kind = "directory" if is_dir else "file"
+            raise ValidationError(f"{flag_name} {kind} does not exist: {explicit_path}")
+        return explicit_path
+    if default_path.exists() and (not is_dir or default_path.is_dir()):
+        suffix = "/" if is_dir else ""
+        print(
+            f"NOTE: using default {label} {default_path.as_posix()}{suffix}",
+            file=sys.stderr,
+        )
+        return default_path
+    return None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -39,20 +71,20 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--curve",
         type=Path,
-        default=Path("data/sample_curve.json"),
-        help="Optional path to discount curve JSON.",
+        default=None,
+        help="Optional path to discount curve JSON (defaults to data/sample_curve.json if omitted and present; errors if explicit path is missing).",
     )
     parser.add_argument(
         "--orderbook",
         type=Path,
-        default=Path("data/sample_orderbook.json"),
-        help="Optional path to order-book elasticity JSON.",
+        default=None,
+        help="Optional path to order-book elasticity JSON (defaults to data/sample_orderbook.json if omitted and present; errors if explicit path is missing).",
     )
     parser.add_argument(
         "--calendars-dir",
         type=Path,
-        default=Path("data"),
-        help="Directory containing data-driven holidays_*.json calendars.",
+        default=None,
+        help="Directory containing data-driven holidays_*.json calendars (defaults to data/ if omitted and present; errors if explicit path is missing).",
     )
     parser.add_argument(
         "--output",
@@ -100,14 +132,63 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         t0 = time.perf_counter()
-        calendars = CalendarRegistry.from_directory(args.calendars_dir)
+        calendars_dir = _resolve_optional_path(
+            args.calendars_dir,
+            skip=False,
+            flag_name="--calendars-dir",
+            default_path=DEFAULT_CALENDARS_DIR,
+            label="calendars directory",
+            is_dir=True,
+        )
+        calendars = (
+            CalendarRegistry.from_directory(calendars_dir)
+            if calendars_dir is not None
+            else CalendarRegistry()
+        )
         cases = load_bonds_file(args.bonds)
 
-        curve = None
-        if not args.no_curve and args.curve is not None and args.curve.exists():
-            curve = load_curve_file(args.curve)
+        no_quote_ids = [
+            c.bond.bond_id
+            for c in cases
+            if c.settlement_date < c.bond.maturity_date
+            and c.quoted_yield is None
+            and c.quoted_clean_price is None
+            and c.quoted_dirty_price is None
+        ]
+        if no_quote_ids:
+            preview = ", ".join(no_quote_ids[:10])
+            if len(no_quote_ids) > 10:
+                preview = f"{preview}, ..."
+            print(
+                f"WARNING: {len(no_quote_ids)} bond(s) have no quote and are priced at yield = coupon rate: {preview}",
+                file=sys.stderr,
+            )
+
+        curve_path = _resolve_optional_path(
+            args.curve,
+            skip=args.no_curve,
+            flag_name="--curve",
+            default_path=DEFAULT_CURVE_PATH,
+            label="curve",
+        )
+        curve = load_curve_file(curve_path) if curve_path is not None else None
+
+        orderbook_path = _resolve_optional_path(
+            args.orderbook,
+            skip=args.no_orderbook,
+            flag_name="--orderbook",
+            default_path=DEFAULT_ORDERBOOK_PATH,
+            label="orderbook",
+        )
+        book = load_orderbook_file(orderbook_path) if orderbook_path is not None else None
 
         engine_mode = cast(Literal["both", "decimal", "numpy"], args.engine)
+        if engine_mode == "both" and len(cases) > LARGE_BOTH_WARN_THRESHOLD:
+            print(
+                "NOTE: --engine both runs the Decimal path on every bond; for large batches use --engine numpy --no-curve (see README, Large batches)",
+                file=sys.stderr,
+            )
+
         records = evaluate_cases(
             cases,
             calendars=calendars,
@@ -117,8 +198,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
 
         demand_res: OrderBookAnalysisResult | None = None
-        if not args.no_orderbook and args.orderbook is not None and args.orderbook.exists():
-            book = load_orderbook_file(args.orderbook)
+        if book is not None:
             ref_case = next((c for c in cases if c.bond.bond_id == book.bond_id), None)
             ref_bond = ref_case.bond if ref_case is not None else None
             ref_cal = (

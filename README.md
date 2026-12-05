@@ -96,6 +96,57 @@ uv run --locked python -m bondengine \
   --output outputs/custom_results.json
 ```
 
+If `--curve`, `--orderbook`, or `--calendars-dir` is passed explicitly and does not exist, the CLI fails fast with exit code `2`; when omitted, the defaults (`data/sample_curve.json`, `data/sample_orderbook.json`, and `data/`) are used if present (noted to `stderr`) and skipped otherwise.
+
+## Input schema
+
+### JSON Bond File (`BondEvaluationCase`)
+Accepts either a JSON list (`[...]`) or `{"bonds": [...]}`. Each entry rejects unknown keys (`extra="forbid"`) and contains:
+- `bond`: term sheet object (`BondTermSheet`, `extra="forbid"`):
+  - `bond_id`: non-empty, non-whitespace string (required, unique per file).
+  - `instrument_type`: `"FIXED_BULLET"` (default), `"ZERO_COUPON"`, or `"AMORTIZING"`.
+  - `face_value`: positive decimal (default `"100"`).
+  - `coupon_rate`: non-negative decimal (default `"0"`; must equal `0` for `ZERO_COUPON`).
+  - `issue_date`, `maturity_date`: ISO-8601 date strings with `maturity_date > issue_date` (required).
+  - `frequency` (required): string (`"ZERO"`, `"ZERO_COUPON"`, `"AT_MATURITY"`, `"ANNUAL"`, `"SEMI_ANNUAL"`, `"SEMIANNUAL"`, `"QUARTERLY"`, `"MONTHLY"`, case-insensitive with `-`/space normalized to `_`) or integer (`0`, `1`, `2`, `4`, `12`). `ZERO_COUPON` must use `ZERO`/`0`; other instruments cannot.
+  - `day_count` (required, normalized case-insensitively with `_`/`-`/repeated whitespace collapsed to single spaces):
+    - `30/360 US`: `"30/360 US"`, `"30/360"`, `"30U/360"`, `"30 360 US"`, `"THIRTY 360 US"`
+    - `30E/360`: `"30E/360"`, `"30E 360"`, `"EUROBOND BASIS"`
+    - `ACT/360`: `"ACT/360"`, `"ACTUAL/360"`, `"ACT 360"`
+    - `ACT/365F`: `"ACT/365F"`, `"ACT/365 FIXED"`, `"ACTUAL/365 FIXED"`, `"ACTUAL/365F"`, `"ACT/365"`
+    - `ACT/ACT ISDA`: `"ACT/ACT ISDA"`, `"ACTUAL/ACTUAL ISDA"`, `"ACT/ACT"`
+    - `ACT/ACT ICMA`: `"ACT/ACT ICMA"`, `"ACTUAL/ACTUAL ICMA"`
+  - `business_day_convention`: `"MODIFIED_FOLLOWING"` (default; aliases `"MOD_FOLLOWING"`, `"MODFOLLOWING"`), `"UNADJUSTED"` (alias `"NONE"`), `"FOLLOWING"`, `"PRECEDING"`.
+  - `calendar_name`: case-insensitive calendar identifier (default `"WEEKEND_ONLY"`). Shipped calendars in `data/` plus built-in fallback: `"IN_RBI"` (`data/holidays_in_rbi.json`), `"US_SIFMA"` (`data/holidays_us_sifma.json`), `"WEEKEND_ONLY"` (no additional holiday files exist in `data/`; custom `holidays_*.json` files in `--calendars-dir` register additional calendars).
+  - `first_coupon_date`, `penultimate_coupon_date`: optional ISO-8601 date strings (`null` default).
+  - `stub_direction`: `"BACKWARD"` (default) or `"FORWARD"`.
+  - `end_of_month`: boolean (`false` default).
+  - `ex_coupon_days`: non-negative integer (`0` default).
+  - `redemption_pct`: positive decimal (`"100"` default).
+  - `zero_compounding_frequency`: integer in `{1, 2, 4, 12}` (`2` default).
+  - `amortization_schedule`: list of `{"payment_date": YYYY-MM-DD, "principal_amount": > 0}` objects (`[]` default; required non-empty with strictly increasing dates in `(issue_date, maturity_date]` summing to `face_value` for `AMORTIZING`; must be empty otherwise).
+- `settlement_date`: required ISO-8601 date string (`>= bond.issue_date`).
+- Quote fields (**at most one** of `quoted_yield`, `quoted_clean_price`, `quoted_dirty_price`; if none is given on a live bond with `settlement_date < maturity_date`, the bond is priced at `yield = coupon_rate` and a warning is printed to `stderr`).
+- **Date format**: ISO-8601 `"YYYY-MM-DD"` within `[1900-01-01, 2200-12-31]`.
+- **Numeric format**: decimal strings (recommended, e.g. `"100.25"`), integers, or JSON numbers decoded directly via `parse_float=Decimal`; non-finite (`NaN`/`Infinity`) and Python `float` values are rejected.
+
+### CSV Bond File (`15` Columns vs `7` JSON-Only Fields)
+- **Accepted CSV columns (`15`)**:
+  - Required (`7`): `bond_id`, `coupon_rate`, `issue_date`, `maturity_date`, `frequency`, `day_count`, `settlement_date`.
+  - Optional (`8`): `instrument_type` (default `"FIXED_BULLET"`), `face_value` (default `"100"`), `business_day_convention` (default `"MODIFIED_FOLLOWING"`), `calendar_name` (default `"WEEKEND_ONLY"`), `end_of_month` (`""`/missing/`"false"`/`"0"`/`"no"` -> `False`; `"true"`/`"1"`/`"yes"` -> `True`, case-insensitive), `quoted_yield`, `quoted_clean_price`, `quoted_dirty_price` (at most one non-empty).
+- **JSON-only fields (`7`) CSV cannot express**: `first_coupon_date`, `penultimate_coupon_date`, `stub_direction`, `ex_coupon_days`, `redemption_pct`, `zero_compounding_frequency`, and `amortization_schedule`.
+
+### Curve & Order Book JSON Schemas
+- **Curve JSON (`DiscountCurveSpec`, `extra="forbid"`)**: `curve_id` (non-empty string), `as_of_date` (`YYYY-MM-DD`), `compounding` (`"CONTINUOUS"` default, `"ANNUAL"`, `"SEMI_ANNUAL"`), `pillars` (non-empty list of objects with strictly increasing `tenor_years >= 0` and exactly one of `discount_factor > 0` or `zero_rate`).
+- **Order book JSON (`OrderBookSpec`, `extra="forbid"`)**: `orderbook_id` (non-empty string), `bond_id` (non-empty string), `settlement_date` (`YYYY-MM-DD`), `is_clean_price` (`bool`, default `true`), `target_issue_size` (`ExactDecimal > 0`), `bids` (list of `OrderBid` objects with unique non-empty `bid_id`, `limit_price > 0`, `quantity > 0`).
+
+## Large batches
+
+- The `36`-bond sample run (`make run`) completes in `~0.6 s` CLI time (`~3 s` including env check).
+- On `500` mixed out-of-sample bonds (including monthly `30Y` bonds) with `--engine both --curve`, runtime is `43 s` (`1` worker) and `16 s` (`4` workers) because `--engine both` runs the 34-digit `Decimal` pricing, risk, and Z-spread path on every bond.
+- On `50,000` mixed out-of-sample bonds with `--engine numpy --no-curve`, runtime is `~98 s` (`1` worker) and `~94 s` (`4` workers), because schedule construction (`cases_to_vectorized_input`) is serial and only the NumPy kernel is sharded across `--workers`.
+- For batches exceeding `1,000` bonds, pass `--engine numpy --no-curve` (also `--no-orderbook` if order-book analysis is not needed) when full per-bond `Decimal` Z-spread/parity verification is not required.
+
 ---
 
 ## Stated Modeling Assumptions
