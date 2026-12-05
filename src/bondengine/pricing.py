@@ -27,7 +27,7 @@ from bondengine.config import (
     to_decimal,
 )
 from bondengine.conventions.calendars import WEEKEND_ONLY, HolidayCalendar, validate_supported_date
-from bondengine.conventions.daycount import year_fraction_decimal
+from bondengine.conventions.daycount import DayCountConvention, year_fraction_decimal
 from bondengine.errors import ValidationError
 from bondengine.instruments import BondTermSheet, InstrumentType
 from bondengine.schedule import Frequency
@@ -129,18 +129,28 @@ def compute_remaining_flows_and_times(
             end_of_month=bond.end_of_month,
         )
     else:
-        rem_dcf = year_fraction_decimal(
-            settlement_date,
-            current.accrual_end,
+        full_dcf = current.accrual_fraction
+        if full_dcf <= ZERO:
+            raise ValidationError("Non-positive coupon accrual fraction encountered")
+        is_thirty_360 = bond.day_count in (
+            DayCountConvention.THIRTY_360_US,
+            DayCountConvention.THIRTY_E_360,
+        )
+        dcf_start, dcf_end = (
+            (current.accrual_start, settlement_date)
+            if is_thirty_360
+            else (settlement_date, current.accrual_end)
+        )
+        span_dcf = year_fraction_decimal(
+            dcf_start,
+            dcf_end,
             bond.day_count,
             ref_start=current.ref_start,
             ref_end=current.ref_end,
             frequency=f_int,
             end_of_month=bond.end_of_month,
         )
-        full_dcf = current.accrual_fraction
-        if full_dcf <= ZERO:
-            raise ValidationError("Non-positive coupon accrual fraction encountered")
+        rem_dcf = DECIMAL_CONTEXT.subtract(full_dcf, span_dcf) if is_thirty_360 else span_dcf
         u = DECIMAL_CONTEXT.divide(rem_dcf, full_dcf)
         w = DECIMAL_CONTEXT.divide(u, f_dec)
 

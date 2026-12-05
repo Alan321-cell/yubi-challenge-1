@@ -289,6 +289,7 @@ def _run_bond_parity(
     """Compare 200 random mid-month fixed-rate bonds against QuantLib FixedRateBond."""
     conv_configs: list[tuple[DayCountConvention, str, Any]] = [
         (DayCountConvention.THIRTY_360_US, "ql.Thirty360(ql.Thirty360.USA)", lambda _s: ql.Thirty360(ql.Thirty360.USA)),
+        (DayCountConvention.THIRTY_E_360, "ql.Thirty360(ql.Thirty360.European)", lambda _s: ql.Thirty360(ql.Thirty360.European)),
         (DayCountConvention.ACT_360, "ql.Actual360()", lambda _s: ql.Actual360()),
         (DayCountConvention.ACT_365F, "ql.Actual365Fixed()", lambda _s: ql.Actual365Fixed()),
         (DayCountConvention.ACT_ACT_ISDA, "ql.ActualActual(ql.ActualActual.ISDA)", lambda _s: ql.ActualActual(ql.ActualActual.ISDA)),
@@ -352,64 +353,78 @@ def _run_act365f_isma_section(
     ]
 
 
-def _run_act365f_coupon_amount_section(
+def _run_flat_coupon_leg_section(
     ql: Any,
     specs: list[dict[str, Any]],
     no_holiday_cal: HolidayCalendar,
 ) -> list[str]:
-    """Compare ACT/365F engine prices with explicit flat-coupon CashFlows.npv + ISMA discounting."""
-    records: list[dict[str, Any]] = []
-    for sp in specs:
-        ours, ql_settle, sched = _price_engine_and_setup(ql, sp, DayCountConvention.ACT_365F, no_holiday_cal)
-        sched_dates = list(sched)
-        freq_int = FREQ_PERIODS_PER_YEAR[sp["freq_name"]]
-        flat_coupon = 100.0 * float(sp["coupon"]) / freq_int
-        leg = [ql.SimpleCashFlow(flat_coupon, d) for d in sched_dates[1:]] + [
-            ql.SimpleCashFlow(100.0, sched_dates[-1])
-        ]
-        ir = ql.InterestRate(
-            float(sp["yield"]),
-            ql.ActualActual(ql.ActualActual.ISMA, sched),
-            ql.Compounded,
-            sp["ql_freq"],
-        )
-        ql_dirty = float(ql.CashFlows.npv(leg, ir, False, ql_settle, ql_settle))
-        ql_bond = ql.FixedRateBond(
-            0,
-            100.0,
-            sched,
-            [float(sp["coupon"])],
-            ql.Actual365Fixed(),
-            ql.Unadjusted,
-        )
-        ql_acc = float(ql_bond.accruedAmount(ql_settle))
-        ql_clean = ql_dirty - ql_acc
-        records.append(
-            _make_parity_record(
-                sp=sp,
-                our_clean=float(ours.clean_price_exact),
-                our_dirty=float(ours.dirty_price_exact),
-                our_acc=float(ours.accrued_interest_exact),
-                ql_clean=ql_clean,
-                ql_dirty=ql_dirty,
-                ql_acc=ql_acc,
+    """Compare engine prices with explicit flat-coupon CashFlows.npv + ISMA discounting."""
+    leg_configs: list[tuple[DayCountConvention, str, Any]] = [
+        (DayCountConvention.ACT_365F, "ql.Actual365Fixed()", lambda _s: ql.Actual365Fixed()),
+        (DayCountConvention.ACT_360, "ql.Actual360()", lambda _s: ql.Actual360()),
+        (DayCountConvention.ACT_ACT_ISDA, "ql.ActualActual(ql.ActualActual.ISDA)", lambda _s: ql.ActualActual(ql.ActualActual.ISDA)),
+    ]
+
+    lines: list[str] = [
+        "## 4. Explicit Flat-Coupon Leg Test (`ACT/365F`, `ACT/360`, `ACT/ACT ISDA`)",
+        "",
+        f"- Sample: same `{len(specs)}` bonds per convention from Section 2",
+        "- QuantLib explicit leg: flat coupons `100 * coupon / freq` on each schedule payment date + `100` redemption at maturity, discounted via `ql.CashFlows.npv` with `ql.InterestRate(yield, ql.ActualActual(ql.ActualActual.ISMA, schedule), ql.Compounded, freq)` and `accruedAmount` from `ql.FixedRateBond(..., ql_accrual_dc)`",
+        "",
+        "| Day Count | QuantLib Accrued DC | Max Clean Diff | Max Dirty Diff | Max Accrued Diff | Count Clean (> 1e-9) | Count Dirty (> 1e-9) | Median Price Diff |",
+        "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+
+    for dc, ql_desc, ql_dc_factory in leg_configs:
+        records: list[dict[str, Any]] = []
+        for sp in specs:
+            ours, ql_settle, sched = _price_engine_and_setup(ql, sp, dc, no_holiday_cal)
+            sched_dates = list(sched)
+            freq_int = FREQ_PERIODS_PER_YEAR[sp["freq_name"]]
+            flat_coupon = 100.0 * float(sp["coupon"]) / freq_int
+            leg = [ql.SimpleCashFlow(flat_coupon, d) for d in sched_dates[1:]] + [
+                ql.SimpleCashFlow(100.0, sched_dates[-1])
+            ]
+            ir = ql.InterestRate(
+                float(sp["yield"]),
+                ql.ActualActual(ql.ActualActual.ISMA, sched),
+                ql.Compounded,
+                sp["ql_freq"],
             )
+            ql_dirty = float(ql.CashFlows.npv(leg, ir, False, ql_settle, ql_settle))
+            ql_accrual_dc = ql_dc_factory(sched)
+            ql_bond = ql.FixedRateBond(
+                0,
+                100.0,
+                sched,
+                [float(sp["coupon"])],
+                ql_accrual_dc,
+                ql.Unadjusted,
+            )
+            ql_acc = float(ql_bond.accruedAmount(ql_settle))
+            ql_clean = ql_dirty - ql_acc
+            records.append(
+                _make_parity_record(
+                    sp=sp,
+                    our_clean=float(ours.clean_price_exact),
+                    our_dirty=float(ours.dirty_price_exact),
+                    our_acc=float(ours.accrued_interest_exact),
+                    ql_clean=ql_clean,
+                    ql_dirty=ql_dirty,
+                    ql_acc=ql_acc,
+                )
+            )
+
+        max_clean, max_dirty, max_acc, _count_price, median_price_diff = _summarize_parity_records(records)
+        clean_gt_1e9 = sum(1 for r in records if r["clean_diff"] > 1e-9)
+        dirty_gt_1e9 = sum(1 for r in records if r["dirty_diff"] > 1e-9)
+        lines.append(
+            f"| `{dc.value}` | `{ql_desc}` | `{max_clean:.3e}` | `{max_dirty:.3e}` | `{max_acc:.3e}` "
+            f"| `{clean_gt_1e9} / {len(records)}` | `{dirty_gt_1e9} / {len(records)}` | `{median_price_diff:.3e}` |"
         )
 
-    max_clean, max_dirty, max_acc, _count_price, median_price_diff = _summarize_parity_records(records)
-    clean_gt_1e9 = sum(1 for r in records if r["clean_diff"] > 1e-9)
-    dirty_gt_1e9 = sum(1 for r in records if r["dirty_diff"] > 1e-9)
-    return [
-        "## 4. ACT/365F coupon-amount test",
-        "",
-        f"- Sample: exact same `{len(specs)}` `ACT/365F` bonds from Section 2",
-        "- QuantLib explicit leg: flat coupons `100 * coupon / freq` on each schedule payment date + `100` redemption at maturity, discounted via `ql.CashFlows.npv` with `ql.InterestRate(yield, ql.ActualActual(ql.ActualActual.ISMA, schedule), ql.Compounded, freq)` and `accruedAmount` from `ql.FixedRateBond(..., ql.Actual365Fixed())`",
-        "",
-        "| Max Clean Diff | Max Dirty Diff | Max Accrued Diff | Count Clean (> 1e-9) | Count Dirty (> 1e-9) | Median Price Diff |",
-        "| ---: | ---: | ---: | ---: | ---: | ---: |",
-        f"| `{max_clean:.3e}` | `{max_dirty:.3e}` | `{max_acc:.3e}` | `{clean_gt_1e9} / {len(records)}` | `{dirty_gt_1e9} / {len(records)}` | `{median_price_diff:.3e}` |",
-        "",
-    ]
+    lines.append("")
+    return lines
 
 
 def _classify_settlement_date(settle_dt: date) -> tuple[bool, bool, bool]:
@@ -488,22 +503,29 @@ def _run_thirty360_classification_section(ql: Any, records: list[dict[str, Any]]
         f"| Settlement is last day of February | `{last_feb_count}` |",
         f"| None of those | `{none_count}` |",
         "",
-        "### All `30/360 US` Mismatches (`diff > 1e-9`)",
-        "",
-        "| Issue | Maturity | Settle Date | Feature | Engine Clean | Engine Dirty | QuantLib Clean | QuantLib Dirty | Diff (Clean / Dirty) |",
-        "| :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
     ]
-    lines.extend(classified_rows)
-    lines.extend(
-        [
-            "",
-            "### 30/360 US Day-Count Additivity Diagnostics",
-            "",
-            "| Last Coupon Date | Settlement | Next Coupon Date | Freq | 30/360 US Accrued Days | 30/360 US Settle-to-Next Days | Sum | Nominal Period Days (360/freq) |",
-            "| :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: |",
-        ]
-    )
-    lines.extend(additivity_rows)
+    if mismatches:
+        lines.extend(
+            [
+                "### All `30/360 US` Mismatches (`diff > 1e-9`)",
+                "",
+                "| Issue | Maturity | Settle Date | Feature | Engine Clean | Engine Dirty | QuantLib Clean | QuantLib Dirty | Diff (Clean / Dirty) |",
+                "| :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
+            ]
+        )
+        lines.extend(classified_rows)
+        lines.extend(
+            [
+                "",
+                "### 30/360 US Day-Count Additivity Diagnostics",
+                "",
+                "| Last Coupon Date | Settlement | Next Coupon Date | Freq | 30/360 US Accrued Days | 30/360 US Settle-to-Next Days | Sum | Nominal Period Days (360/freq) |",
+                "| :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: |",
+            ]
+        )
+        lines.extend(additivity_rows)
+    else:
+        lines.append(f"All {len(records)} `30/360 US` bonds matched QuantLib within `1e-9`.")
     lines.append("")
     return lines
 
@@ -521,14 +543,14 @@ def build_report(ql: Any) -> str:
     specs = _generate_bond_specs(ql)
     bond_lines, results_by_dc = _run_bond_parity(ql, specs, no_holiday_cal)
     act365f_isma_lines = _run_act365f_isma_section(ql, specs, no_holiday_cal)
-    act365f_coupon_lines = _run_act365f_coupon_amount_section(ql, specs, no_holiday_cal)
+    flat_coupon_leg_lines = _run_flat_coupon_leg_section(ql, specs, no_holiday_cal)
     thirty360_lines = _run_thirty360_classification_section(ql, results_by_dc[DayCountConvention.THIRTY_360_US])
     sections = (
         header
         + _run_daycount_parity(ql)
         + bond_lines
         + act365f_isma_lines
-        + act365f_coupon_lines
+        + flat_coupon_leg_lines
         + thirty360_lines
     )
     return "\n".join(sections)
