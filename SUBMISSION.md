@@ -2,7 +2,7 @@
 **Candidate Name:** Alan Pramod
 **Institution & Roll Identifier:** VIT Bhopal University | 23BSA10149
 **GitHub Repository Link:** https://github.com/Alan321-cell/yubi-challenge-1
-**Target Commit Hash:** 8926d2baf27c7cec93923db2b9120130e3bcb766 (later commit changes docs only; src/ and tests/ identical)
+**Target Commit Hash:** 1587193101b4dc261df42bfef0521e6db79be462 (later commit changes docs only; src/ and tests/ identical)
 
 ## 1. Problem Definition
 Institutional debt platforms require a deterministic, high-throughput bond pricing engine handling heterogeneous term sheets, day-count conventions, holiday calendars, yield curves, and demand elasticity while remaining immune to floating-point drift and solver divergence.

@@ -104,7 +104,7 @@ If `--curve`, `--orderbook`, or `--calendars-dir` is passed explicitly and does 
 Accepts either a JSON list (`[...]`) or `{"bonds": [...]}`. Each entry rejects unknown keys (`extra="forbid"`) and contains:
 - `bond`: term sheet object (`BondTermSheet`, `extra="forbid"`):
   - `bond_id`: non-empty, non-whitespace string (required, unique per file).
-  - `instrument_type`: `"FIXED_BULLET"` (default), `"ZERO_COUPON"`, or `"AMORTIZING"`.
+  - `instrument_type`: `"FIXED_BULLET"` (default), `"ZERO_COUPON"`, or `"AMORTIZING"` (must be exact uppercase; lowercase variants are rejected).
   - `face_value`: positive decimal (default `"100"`).
   - `coupon_rate`: non-negative decimal (default `"0"`; must equal `0` for `ZERO_COUPON`).
   - `issue_date`, `maturity_date`: ISO-8601 date strings with `maturity_date > issue_date` (required).
@@ -120,6 +120,7 @@ Accepts either a JSON list (`[...]`) or `{"bonds": [...]}`. Each entry rejects u
   - `calendar_name`: case-insensitive calendar identifier (default `"WEEKEND_ONLY"`). Shipped calendars in `data/` plus built-in fallback: `"IN_RBI"` (`data/holidays_in_rbi.json`), `"US_SIFMA"` (`data/holidays_us_sifma.json`), `"WEEKEND_ONLY"` (no additional holiday files exist in `data/`; custom `holidays_*.json` files in `--calendars-dir` register additional calendars).
   - `first_coupon_date`, `penultimate_coupon_date`: optional ISO-8601 date strings (`null` default).
   - `stub_direction`: `"BACKWARD"` (default) or `"FORWARD"`.
+  - **Case sensitivity**: `instrument_type` must be exact uppercase, whereas `frequency`, `day_count`, `business_day_convention`, `calendar_name`, and `stub_direction` are case-insensitive.
   - `end_of_month`: boolean (`false` default).
   - `ex_coupon_days`: non-negative integer (`0` default).
   - `redemption_pct`: positive decimal (`"100"` default).
@@ -139,6 +140,33 @@ Accepts either a JSON list (`[...]`) or `{"bonds": [...]}`. Each entry rejects u
 ### Curve & Order Book JSON Schemas
 - **Curve JSON (`DiscountCurveSpec`, `extra="forbid"`)**: `curve_id` (non-empty string), `as_of_date` (`YYYY-MM-DD`), `compounding` (`"CONTINUOUS"` default, `"ANNUAL"`, `"SEMI_ANNUAL"`), `pillars` (non-empty list of objects with strictly increasing `tenor_years >= 0` and exactly one of `discount_factor > 0` or `zero_rate`).
 - **Order book JSON (`OrderBookSpec`, `extra="forbid"`)**: `orderbook_id` (non-empty string), `bond_id` (non-empty string), `settlement_date` (`YYYY-MM-DD`), `is_clean_price` (`bool`, default `true`), `target_issue_size` (`ExactDecimal > 0`), `bids` (list of `OrderBid` objects with unique non-empty `bid_id`, `limit_price > 0`, `quantity > 0`).
+
+### Minimal examples
+
+Both examples below represent the same 5-year 6% semi-annual `30/360 US` bond quoted by yield (`0.065`) and execute with exit code `0` under `--no-curve --no-orderbook --calendars-dir data`:
+
+```json
+[
+  {
+    "bond": {
+      "bond_id": "EXAMPLE-5Y-6PCT",
+      "face_value": "100",
+      "coupon_rate": "0.06",
+      "issue_date": "2024-01-15",
+      "maturity_date": "2029-01-15",
+      "frequency": "SEMI_ANNUAL",
+      "day_count": "30/360 US"
+    },
+    "settlement_date": "2025-07-15",
+    "quoted_yield": "0.065"
+  }
+]
+```
+
+```csv
+bond_id,face_value,coupon_rate,issue_date,maturity_date,frequency,day_count,settlement_date,quoted_yield
+EXAMPLE-5Y-6PCT,100,0.06,2024-01-15,2029-01-15,SEMI_ANNUAL,30/360 US,2025-07-15,0.065
+```
 
 ## Large batches
 
