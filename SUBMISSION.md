@@ -2,7 +2,7 @@
 **Candidate Name:** Alan Pramod
 **Institution & Roll Identifier:** VIT Bhopal University | 23BSA10149
 **GitHub Repository Link:** https://github.com/Alan321-cell/yubi-challenge-1
-**Target Commit Hash:** f1520dc9be700d89c4ea6f9785c2c76f24115897 (header-only commit follows; code identical)
+**Target Commit Hash:** f1520dc9be700d89c4ea6f9785c2c76f24115897 (later commits change docs only; src/ and tests/ identical)
 
 ## 1. Problem Definition
 Institutional debt platforms require a deterministic, high-throughput bond pricing engine handling heterogeneous term sheets, day-count conventions, holiday calendars, yield curves, and demand elasticity while remaining immune to floating-point drift and solver divergence.
@@ -13,7 +13,7 @@ Institutional debt platforms require a deterministic, high-throughput bond prici
 3. Exact schedules and rational day counts feed a dual-path engine: a 34-digit `Decimal` reference path (valuation, risk, Z-spread, clearing yield) paired with a vectorized NumPy `float64` batch path.
 4. Results serialize canonically (sorted by `bond_id`, fixed decimals, zero timestamps) with an output SHA-256 hash.
 
-**Decision Trade-off:** Separating `Decimal` accuracy from `NumPy` throughput costs extra code surface but guarantees `<= 1e-8` parity alongside a 1,569x speedup.
+**Decision Trade-off:** Separating `Decimal` accuracy from `NumPy` throughput costs extra code surface but guarantees `<= 1e-8` parity alongside a 1,569x kernel-only speedup.
 
 ## 3. User Interface Design
 Includes a structured terminal summary report (prices, YTM, risk, Z-spread, parity error, demand elasticity, SHA-256) and a decoupled optional Streamlit app (`src/bondengine/ui_app.py`, `[ui]` extra) for interactive price-yield curves, batch inspection, and order-book demand plots.
@@ -35,7 +35,7 @@ Proven automatically across 50 pytest/Hypothesis tests:
 ## 6. Empirical Benchmarks & Performance Metrics
 **Environment (`benchmarks/results_windows_ryzen5_6600h.json`):** AMD Ryzen 5 6600H (6C/12T), 15.24 GB RAM, Win11, Python 3.12.16, NumPy 2.5.5, seed `20261204` (50% yield/clean-quoted, 2–20 periods):
 - **Decimal (1k):** `133.4/s` (`7.497s`; p50=`7.181ms`, p95=`16.200ms`, p99=`19.587ms`).
-- **NumPy 1w (1k/100k/1M):** `209,354/s` (`4.78ms`, **1,569.4x**), `187,531/s` (`0.533s`, p99=`539.6ms`), `195,074/s` (`5.126s`, p99=`5.149s`).
+- **NumPy 1w (1k/100k/1M):** `209,354/s` (`4.78ms`, **1,569.4x kernel-only speedup**), `187,531/s` (`0.533s`, p99=`539.6ms`), `195,074/s` (`5.126s`, p99=`5.149s`).
 - **Workers (100k):** `1w=0.511s`, `2w=1.077s(0.50x)`, `4w=1.061s(0.50x)`, `8w=1.121s(0.48x)` (IPC>compute).
 - **Workers (1M):** `1w=5.110s`, `2w=3.971s(1.29x)`, `4w=2.951s(1.74x, 338,868/s)`, `8w=2.981s(1.72x)`.
 - **Sample Pipeline:** `make run` evaluates 36 bonds+curve+book in `582.40ms` (SHA-256 `df4690d10d14a6eb44369b13ca47cf4ad0091dd6983a6e503347d25d8884730b`, `EOM-LEAP-FEB29=100.000000`, `max|diff|=7.816e-13`; `clearing_price=99.20`, `clearing_yield=0.07364442`, OLS $\hat{\varepsilon}=-16.1507$, 95% CI `[-17.5470,-14.7544]`).
