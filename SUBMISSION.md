@@ -39,6 +39,7 @@ Proven automatically across 50 pytest/Hypothesis tests:
 - **Workers (100k):** `1w=0.511s`, `2w=1.077s(0.50x)`, `4w=1.061s(0.50x)`, `8w=1.121s(0.48x)` (IPC>compute).
 - **Workers (1M):** `1w=5.110s`, `2w=3.971s(1.29x)`, `4w=2.951s(1.74x, 338,868/s)`, `8w=2.981s(1.72x)`.
 - **Sample Pipeline:** `make run` evaluates 36 bonds+curve+book in `582.40ms` (SHA-256 `df4690d10d14a6eb44369b13ca47cf4ad0091dd6983a6e503347d25d8884730b`, `EOM-LEAP-FEB29=100.000000`, `max|diff|=7.816e-13`; `clearing_price=99.20`, `clearing_yield=0.07364442`, OLS $\hat{\varepsilon}=-16.1507$, 95% CI `[-17.5470,-14.7544]`).
+- **Real Term Sheets (10k cloned sample):** `cases_to_vectorized_input` `1,680.9/s` (`5.949s`), `price_vectorized_batch` `40,205.0/s` (`0.249s`), end-to-end `evaluate_cases(mode="numpy")` `1,554.0/s` (`6.435s`); schedule construction is the end-to-end bottleneck.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 Pure-Python `Decimal` enforces audit precision at ~1,570x lower speed than NumPy; `spawn` pickling (344.29 MiB measured IPC payload across 31 chunks at 1M rows) caps scaling past 4 workers. **At 10x scale (10M bonds):** (1) replace IPC pickling with `multiprocessing.shared_memory`/Arrow buffers, (2) move `evaluate_vectorized_chunk` to a Rust/PyO3 SIMD kernel, and (3) stream columnar Parquet via persistent worker pools.
