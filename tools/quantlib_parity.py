@@ -22,8 +22,10 @@ from bondengine.conventions.daycount import DayCountConvention, year_fraction_de
 from bondengine.pricing import BondTermSheet, HolidayCalendar, price_bond_from_yield
 
 SEED = 20261204
+STRESS_SEED = 20261207
 DAYCOUNT_SAMPLES = 20_000
 BOND_SAMPLES = 200
+STRESS_SAMPLES = 3_000
 DAYCOUNT_MISMATCH_TOL = 1e-12
 FREQ_PERIODS_PER_YEAR: dict[str, int] = {
     "ANNUAL": 1,
@@ -103,14 +105,19 @@ def _run_daycount_parity(ql: Any) -> list[str]:
     return lines
 
 
-def _generate_bond_specs(ql: Any) -> list[dict[str, Any]]:
-    """Generate the deterministic sample of random mid-month fixed-rate bond specs."""
-    rng = random.Random(SEED + 1)
-    freq_choices = [
+def _freq_choices(ql: Any) -> list[tuple[str, Any, Any]]:
+    """Return supported bond frequency specifications shared across parity generators."""
+    return [
         ("ANNUAL", ql.Period(ql.Annual), ql.Annual),
         ("SEMI_ANNUAL", ql.Period(ql.Semiannual), ql.Semiannual),
         ("QUARTERLY", ql.Period(ql.Quarterly), ql.Quarterly),
     ]
+
+
+def _generate_bond_specs(ql: Any) -> list[dict[str, Any]]:
+    """Generate the deterministic sample of random mid-month fixed-rate bond specs."""
+    rng = random.Random(SEED + 1)
+    freq_choices = _freq_choices(ql)
 
     specs: list[dict[str, Any]] = []
     for idx in range(BOND_SAMPLES):
@@ -123,6 +130,48 @@ def _generate_bond_specs(ql: Any) -> list[dict[str, Any]]:
         mat_dt = date(issue_year + years, issue_month, issue_day)
         max_offset = (mat_dt - issue_dt).days - 1
         settle_dt = issue_dt + timedelta(days=rng.randint(0, max_offset))
+        coupon_dec = Decimal(rng.randint(100, 1200)) / Decimal("10000")
+        yield_dec = Decimal(rng.randint(100, 1500)) / Decimal("10000")
+        specs.append(
+            {
+                "idx": idx,
+                "issue": issue_dt,
+                "maturity": mat_dt,
+                "settle": settle_dt,
+                "freq_name": freq_name,
+                "ql_period": ql_period,
+                "ql_freq": ql_freq,
+                "coupon": coupon_dec,
+                "yield": yield_dec,
+            }
+        )
+    return specs
+
+
+def _generate_thirty360_stress_specs(ql: Any) -> list[dict[str, Any]]:
+    """Generate 3,000 regular mid-month bond specs settling on month-end days {28, 29, 30, 31}."""
+    rng = random.Random(STRESS_SEED)
+    freq_choices = _freq_choices(ql)
+    target_days = (28, 29, 30, 31)
+
+    specs: list[dict[str, Any]] = []
+    for idx in range(STRESS_SAMPLES):
+        freq_name, ql_period, ql_freq = rng.choice(freq_choices)
+        issue_year = rng.randint(2020, 2035)
+        issue_month = rng.randint(1, 12)
+        issue_day = rng.randint(1, 27)
+        years = rng.randint(1, 20)
+        issue_dt = date(issue_year, issue_month, issue_day)
+        mat_dt = date(issue_year + years, issue_month, issue_day)
+        while True:
+            settle_year = rng.randint(issue_dt.year, mat_dt.year)
+            settle_month = rng.randint(1, 12)
+            settle_day = rng.choice(target_days)
+            if settle_day <= calendar.monthrange(settle_year, settle_month)[1]:
+                candidate = date(settle_year, settle_month, settle_day)
+                if issue_dt <= candidate < mat_dt:
+                    settle_dt = candidate
+                    break
         coupon_dec = Decimal(rng.randint(100, 1200)) / Decimal("10000")
         yield_dec = Decimal(rng.randint(100, 1500)) / Decimal("10000")
         specs.append(
@@ -357,7 +406,7 @@ def _run_flat_coupon_leg_section(
     ql: Any,
     specs: list[dict[str, Any]],
     no_holiday_cal: HolidayCalendar,
-) -> list[str]:
+) -> tuple[list[str], dict[DayCountConvention, list[dict[str, Any]]]]:
     """Compare engine prices with explicit flat-coupon CashFlows.npv + ISMA discounting."""
     leg_configs: list[tuple[DayCountConvention, str, Any]] = [
         (DayCountConvention.ACT_365F, "ql.Actual365Fixed()", lambda _s: ql.Actual365Fixed()),
@@ -375,6 +424,7 @@ def _run_flat_coupon_leg_section(
         "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
 
+    leg_records_by_dc: dict[DayCountConvention, list[dict[str, Any]]] = {}
     for dc, ql_desc, ql_dc_factory in leg_configs:
         records: list[dict[str, Any]] = []
         for sp in specs:
@@ -415,6 +465,7 @@ def _run_flat_coupon_leg_section(
                 )
             )
 
+        leg_records_by_dc[dc] = records
         max_clean, max_dirty, max_acc, _count_price, median_price_diff = _summarize_parity_records(records)
         clean_gt_1e9 = sum(1 for r in records if r["clean_diff"] > 1e-9)
         dirty_gt_1e9 = sum(1 for r in records if r["dirty_diff"] > 1e-9)
@@ -424,7 +475,7 @@ def _run_flat_coupon_leg_section(
         )
 
     lines.append("")
-    return lines
+    return lines, leg_records_by_dc
 
 
 def _classify_settlement_date(settle_dt: date) -> tuple[bool, bool, bool]:
@@ -530,21 +581,142 @@ def _run_thirty360_classification_section(ql: Any, records: list[dict[str, Any]]
     return lines
 
 
+def _run_thirty360_stress_section(
+    ql: Any,
+    no_holiday_cal: HolidayCalendar,
+) -> list[str]:
+    """Run targeted 3,000-bond stress test on settlement days {28, 29, 30, 31} for 30/360 US and 30E/360."""
+    stress_specs = _generate_thirty360_stress_specs(ql)
+    day31_n = sum(1 for sp in stress_specs if sp["settle"].day == 31)
+    day30_n = sum(1 for sp in stress_specs if sp["settle"].day == 30)
+    feb29_n = sum(1 for sp in stress_specs if sp["settle"].month == 2 and sp["settle"].day == 29)
+    feb28_n = sum(1 for sp in stress_specs if sp["settle"].month == 2 and sp["settle"].day == 28)
+    m30_n = sum(1 for sp in stress_specs if sp["settle"].month in (4, 6, 9, 11))
+
+    configs: list[tuple[DayCountConvention, str, Any]] = [
+        (DayCountConvention.THIRTY_360_US, "ql.Thirty360(ql.Thirty360.USA)", lambda _s: ql.Thirty360(ql.Thirty360.USA)),
+        (DayCountConvention.THIRTY_E_360, "ql.Thirty360(ql.Thirty360.European)", lambda _s: ql.Thirty360(ql.Thirty360.European)),
+    ]
+
+    lines = [
+        f"## 6. Targeted 30/360 Stress Parity ({STRESS_SAMPLES:,} Regular Bonds, Seed `{STRESS_SEED}`)",
+        "",
+        f"- Settlement distribution (`day in {{28, 29, 30, 31}}`): day 31=`{day31_n}`, day 30=`{day30_n}`, Feb 29=`{feb29_n}`, Feb 28=`{feb28_n}`, 30-day months=`{m30_n}`",
+        "",
+        "| Day Count | QuantLib Convention | Max Clean Diff | Max Dirty Diff | Max Accrued Diff | Count (> 1e-9) | Median Price Diff |",
+        "| :--- | :--- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for dc, ql_desc, ql_dc_factory in configs:
+        records = _evaluate_bond_specs(ql, stress_specs, no_holiday_cal, dc, ql_dc_factory)
+        max_clean, max_dirty, max_acc, count_gt_1e9, median_price_diff = _summarize_parity_records(records)
+        lines.append(
+            f"| `{dc.value}` | `{ql_desc}` | `{max_clean:.3e}` | `{max_dirty:.3e}` | `{max_acc:.3e}` "
+            f"| `{count_gt_1e9} / {len(records)}` | `{median_price_diff:.3e}` |"
+        )
+    lines.append("")
+    return lines
+
+
+def _run_isda_flat_coupon_diagnostic_section(
+    ql: Any,
+    records: list[dict[str, Any]],
+) -> list[str]:
+    """Classify ACT/ACT ISDA flat-coupon-leg mismatches and report the 5 worst cases."""
+    mismatches = [r for r in records if r["max_price_diff"] > 1e-9 or r["worst_diff"] > 1e-9]
+    feb29_count = 0
+    year_boundary_count = 0
+    feb29_only_count = 0
+    year_only_count = 0
+    both_count = 0
+    neither_count = 0
+
+    enriched: list[dict[str, Any]] = []
+    for r in mismatches:
+        sp = r["sp"]
+        settle_dt: date = sp["settle"]
+        sched_dates = [_from_ql_date(d) for d in _build_ql_schedule(ql, sp)]
+        prev_c = max(d for d in sched_dates if d <= settle_dt)
+        next_c = min(d for d in sched_dates if d > settle_dt)
+        has_feb29 = any(
+            calendar.isleap(yr) and prev_c <= date(yr, 2, 29) <= next_c
+            for yr in range(prev_c.year, next_c.year + 1)
+        )
+        crosses_year = prev_c.year != next_c.year
+        if has_feb29:
+            feb29_count += 1
+        if crosses_year:
+            year_boundary_count += 1
+        if has_feb29 and crosses_year:
+            both_count += 1
+            cls_label = "(a) Feb 29 & (b) year boundary"
+        elif has_feb29:
+            feb29_only_count += 1
+            cls_label = "(a) Feb 29 only"
+        elif crosses_year:
+            year_only_count += 1
+            cls_label = "(b) year boundary only"
+        else:
+            neither_count += 1
+            cls_label = "(c) neither"
+
+        enriched.append(
+            {
+                **r,
+                "prev_c": prev_c,
+                "next_c": next_c,
+                "cls_label": cls_label,
+            }
+        )
+
+    top5 = sorted(enriched, key=lambda r: r["worst_diff"], reverse=True)[:5]
+    lines = [
+        "## 7. ACT/ACT ISDA Flat-Coupon Leg Mismatch Diagnostic",
+        "",
+        f"- Total `ACT/ACT ISDA` flat-coupon-leg mismatches (`diff > 1e-9`): `{len(mismatches)} / {len(records)}`",
+        "",
+        "| Class | Count | Breakdown |",
+        "| :--- | ---: | :--- |",
+        f"| (a) Current coupon period contains Feb 29 | `{feb29_count}` | `{feb29_only_count}` Feb 29 only + `{both_count}` both (a) & (b) |",
+        f"| (b) Current coupon period crosses calendar-year boundary | `{year_boundary_count}` | `{year_only_count}` year boundary only + `{both_count}` both (a) & (b) |",
+        f"| (c) Neither | `{neither_count}` | `0` overlap |",
+        "",
+        "### Top 5 Worst `ACT/ACT ISDA` Mismatches (All Inputs)",
+        "",
+        "| Bond ID | Face | Coupon | Issue | Maturity | Settle | Freq | Day Count | BDC | Calendar | EOM | Yield | Current Period | Class | Engine (C/D/A) | QuantLib Leg (C/D/A) | Diff (C/D/A) |",
+        "| :--- | ---: | ---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | ---: | :--- | :--- | :--- | :--- | :--- |",
+    ]
+    for r in top5:
+        sp = r["sp"]
+        eng_str = f"{r['our_clean']:.6f} / {r['our_dirty']:.6f} / {r['our_acc']:.6f}"
+        ql_str = f"{r['ql_clean']:.6f} / {r['ql_dirty']:.6f} / {r['ql_acc']:.6f}"
+        diff_str = f"{r['clean_diff']:.2e} / {r['dirty_diff']:.2e} / {r['acc_diff']:.2e}"
+        lines.append(
+            f"| `QL-BOND-{sp['idx']:03d}` | `100` | `{sp['coupon']:.4f}` | `{sp['issue']}` | `{sp['maturity']}` "
+            f"| `{sp['settle']}` | `{sp['freq_name']}` | `ACT/ACT ISDA` | `UNADJUSTED` | `NONE` | `False` "
+            f"| `{sp['yield']:.4f}` | `{r['prev_c']}..{r['next_c']}` | `{r['cls_label']}` "
+            f"| `{eng_str}` | `{ql_str}` | `{diff_str}` |"
+        )
+    lines.append("")
+    return lines
+
+
 def build_report(ql: Any) -> str:
     """Run all QuantLib parity checks and format a Markdown report."""
     header = [
         f"# QuantLib Parity Report (QuantLib `{ql.__version__}`)",
         "",
         "- Engine modules compared: `bondengine.conventions.daycount`, `bondengine.pricing`",
-        f"- Random seed: `{SEED}` (bond seed `{SEED + 1}`)",
+        f"- Random seed: `{SEED}` (bond seed `{SEED + 1}`, stress seed `{STRESS_SEED}`)",
         "",
     ]
     no_holiday_cal = HolidayCalendar(name="NONE", holidays=frozenset(), weekend_days=frozenset())
     specs = _generate_bond_specs(ql)
     bond_lines, results_by_dc = _run_bond_parity(ql, specs, no_holiday_cal)
     act365f_isma_lines = _run_act365f_isma_section(ql, specs, no_holiday_cal)
-    flat_coupon_leg_lines = _run_flat_coupon_leg_section(ql, specs, no_holiday_cal)
+    flat_coupon_leg_lines, leg_records_by_dc = _run_flat_coupon_leg_section(ql, specs, no_holiday_cal)
     thirty360_lines = _run_thirty360_classification_section(ql, results_by_dc[DayCountConvention.THIRTY_360_US])
+    stress_lines = _run_thirty360_stress_section(ql, no_holiday_cal)
+    isda_diag_lines = _run_isda_flat_coupon_diagnostic_section(ql, leg_records_by_dc[DayCountConvention.ACT_ACT_ISDA])
     sections = (
         header
         + _run_daycount_parity(ql)
@@ -552,6 +724,8 @@ def build_report(ql: Any) -> str:
         + act365f_isma_lines
         + flat_coupon_leg_lines
         + thirty360_lines
+        + stress_lines
+        + isda_diag_lines
     )
     return "\n".join(sections)
 
