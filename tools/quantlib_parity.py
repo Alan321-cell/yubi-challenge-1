@@ -700,6 +700,92 @@ def _run_isda_flat_coupon_diagnostic_section(
     return lines
 
 
+def _add_months_stdlib(anchor: date, months: int) -> date:
+    """Pure stdlib month-offset helper for unadjusted mid-month regular schedules."""
+    total_months = anchor.year * 12 + (anchor.month - 1) + months
+    year, month0 = divmod(total_months, 12)
+    return date(year, month0 + 1, anchor.day)
+
+
+def _dirty_from_first_period_fraction(
+    w: float,
+    remaining_coupons: int,
+    coupon: float,
+    yield_rate: float,
+    freq: int,
+) -> float:
+    """Compute street-convention dirty price from first-period fraction `w`."""
+    flat_coupon = 100.0 * coupon / freq
+    base = 1.0 + yield_rate / freq
+    total = 0.0
+    for k in range(1, remaining_coupons + 1):
+        t_k = w + (k - 1) / freq
+        cashflow = flat_coupon + (100.0 if k == remaining_coupons else 0.0)
+        total += cashflow * (base ** (-freq * t_k))
+    return total
+
+
+def _run_isda_three_way_section(
+    ql: Any,
+    isda_leg_records: list[dict[str, Any]],
+) -> list[str]:
+    """Compare dirty prices A (engine), B (ISDA ref), C (day-ratio ref), and Q (QuantLib leg)."""
+    ql_isda = ql.ActualActual(ql.ActualActual.ISDA)
+    pair_diffs: dict[str, list[float]] = {
+        "A vs B": [],
+        "A vs C": [],
+        "B vs C": [],
+        "Q vs B": [],
+        "Q vs C": [],
+    }
+
+    for r in isda_leg_records:
+        sp = r["sp"]
+        freq = FREQ_PERIODS_PER_YEAR[sp["freq_name"]]
+        step_months = 12 // freq
+        years = sp["maturity"].year - sp["issue"].year
+        sched_dates = [_add_months_stdlib(sp["issue"], k * step_months) for k in range(years * freq + 1)]
+        settle_dt: date = sp["settle"]
+        last_coupon = max(d for d in sched_dates if d <= settle_dt)
+        next_coupon = min(d for d in sched_dates if d > settle_dt)
+        remaining_coupons = sum(1 for d in sched_dates[1:] if d > settle_dt)
+
+        rem_isda = float(ql_isda.yearFraction(_to_ql_date(ql, settle_dt), _to_ql_date(ql, next_coupon)))
+        full_isda = float(ql_isda.yearFraction(_to_ql_date(ql, last_coupon), _to_ql_date(ql, next_coupon)))
+        w_b = (rem_isda / full_isda) / freq
+
+        rem_days = (next_coupon - settle_dt).days
+        full_days = (next_coupon - last_coupon).days
+        w_c = (rem_days / full_days) / freq
+
+        cpn_f = float(sp["coupon"])
+        yld_f = float(sp["yield"])
+        dirty_a = float(r["our_dirty"])
+        dirty_b = _dirty_from_first_period_fraction(w_b, remaining_coupons, cpn_f, yld_f, freq)
+        dirty_c = _dirty_from_first_period_fraction(w_c, remaining_coupons, cpn_f, yld_f, freq)
+        dirty_q = float(r["ql_dirty"])
+
+        pair_diffs["A vs B"].append(abs(dirty_a - dirty_b))
+        pair_diffs["A vs C"].append(abs(dirty_a - dirty_c))
+        pair_diffs["B vs C"].append(abs(dirty_b - dirty_c))
+        pair_diffs["Q vs B"].append(abs(dirty_q - dirty_b))
+        pair_diffs["Q vs C"].append(abs(dirty_q - dirty_c))
+
+    n_total = len(isda_leg_records)
+    lines = [
+        "## 8. ACT/ACT ISDA Residual Diagnostic (A=Engine, B=ISDA Ref, C=Day-Ratio Ref, Q=QuantLib Leg)",
+        "",
+        "| Pair | Max Diff | Count (> 1e-9) |",
+        "| :--- | ---: | ---: |",
+    ]
+    for label, diffs in pair_diffs.items():
+        max_diff = max(diffs)
+        count_gt = sum(1 for d in diffs if d > 1e-9)
+        lines.append(f"| `{label}` | `{max_diff:.3e}` | `{count_gt} / {n_total}` |")
+    lines.append("")
+    return lines
+
+
 def build_report(ql: Any) -> str:
     """Run all QuantLib parity checks and format a Markdown report."""
     header = [
@@ -717,6 +803,7 @@ def build_report(ql: Any) -> str:
     thirty360_lines = _run_thirty360_classification_section(ql, results_by_dc[DayCountConvention.THIRTY_360_US])
     stress_lines = _run_thirty360_stress_section(ql, no_holiday_cal)
     isda_diag_lines = _run_isda_flat_coupon_diagnostic_section(ql, leg_records_by_dc[DayCountConvention.ACT_ACT_ISDA])
+    isda_three_way_lines = _run_isda_three_way_section(ql, leg_records_by_dc[DayCountConvention.ACT_ACT_ISDA])
     sections = (
         header
         + _run_daycount_parity(ql)
@@ -726,6 +813,7 @@ def build_report(ql: Any) -> str:
         + thirty360_lines
         + stress_lines
         + isda_diag_lines
+        + isda_three_way_lines
     )
     return "\n".join(sections)
 
