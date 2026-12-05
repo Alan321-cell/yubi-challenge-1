@@ -20,6 +20,22 @@ from bondengine.errors import BondEngineError, ValidationError
 from bondengine.instruments import BondEvaluationCase
 
 
+def _format_bond_id_note(raw_id: Any) -> str:
+    """Format an optional `(bond_id=...)` fragment when `raw_id` is present."""
+    if raw_id is not None and str(raw_id).strip() != "":
+        return f" (bond_id={str(raw_id)!r})"
+    return ""
+
+
+def _extract_json_bond_id(entry: Any) -> Any:
+    """Best-effort extraction of `entry['bond']['bond_id']` for JSON validation errors."""
+    if isinstance(entry, dict):
+        bond = entry.get("bond")
+        if isinstance(bond, dict):
+            return bond.get("bond_id")
+    return None
+
+
 def _load_json_exact(path: Path) -> Any:
     """Read and parse JSON converting numeric floats directly to Decimal tokens."""
     if not path.exists():
@@ -50,7 +66,10 @@ def load_bonds_file(path: Path) -> list[BondEvaluationCase]:
         try:
             case = BondEvaluationCase.model_validate(entry)
         except (PydanticValidationError, BondEngineError) as exc:
-            raise ValidationError(f"Invalid bond entry at index {idx} in {path}: {exc}") from exc
+            bond_id_note = _format_bond_id_note(_extract_json_bond_id(entry))
+            raise ValidationError(
+                f"Invalid bond entry at index {idx}{bond_id_note} in {path}: {exc}"
+            ) from exc
         if case.bond.bond_id in seen_ids:
             raise ValidationError(f"Duplicate bond_id {case.bond.bond_id!r} in {path}")
         seen_ids.add(case.bond.bond_id)
@@ -90,34 +109,37 @@ def _load_bonds_csv(path: Path) -> list[BondEvaluationCase]:
     cases: list[BondEvaluationCase] = []
     seen_ids: set[str] = set()
     for idx, row in enumerate(rows):
-        bond_dict: dict[str, Any] = {
-            "bond_id": row["bond_id"],
-            "instrument_type": row.get("instrument_type") or "FIXED_BULLET",
-            "face_value": row.get("face_value") or "100",
-            "coupon_rate": row["coupon_rate"],
-            "issue_date": row["issue_date"],
-            "maturity_date": row["maturity_date"],
-            "frequency": row["frequency"],
-            "day_count": row["day_count"],
-            "business_day_convention": row.get("business_day_convention") or "MODIFIED_FOLLOWING",
-            "calendar_name": row.get("calendar_name") or "WEEKEND_ONLY",
-            "end_of_month": _parse_csv_bool(row.get("end_of_month"), "end_of_month", idx),
-        }
-        case_dict: dict[str, Any] = {
-            "bond": bond_dict,
-            "settlement_date": row["settlement_date"],
-        }
-        if row.get("quoted_yield"):
-            case_dict["quoted_yield"] = row["quoted_yield"]
-        elif row.get("quoted_clean_price"):
-            case_dict["quoted_clean_price"] = row["quoted_clean_price"]
-        elif row.get("quoted_dirty_price"):
-            case_dict["quoted_dirty_price"] = row["quoted_dirty_price"]
-
+        bond_id_note = _format_bond_id_note(row.get("bond_id"))
         try:
+            bond_dict: dict[str, Any] = {
+                "bond_id": row["bond_id"],
+                "instrument_type": row.get("instrument_type") or "FIXED_BULLET",
+                "face_value": row.get("face_value") or "100",
+                "coupon_rate": row["coupon_rate"],
+                "issue_date": row["issue_date"],
+                "maturity_date": row["maturity_date"],
+                "frequency": row["frequency"],
+                "day_count": row["day_count"],
+                "business_day_convention": row.get("business_day_convention") or "MODIFIED_FOLLOWING",
+                "calendar_name": row.get("calendar_name") or "WEEKEND_ONLY",
+                "end_of_month": _parse_csv_bool(row.get("end_of_month"), "end_of_month", idx),
+            }
+            case_dict: dict[str, Any] = {
+                "bond": bond_dict,
+                "settlement_date": row["settlement_date"],
+            }
+            if row.get("quoted_yield"):
+                case_dict["quoted_yield"] = row["quoted_yield"]
+            elif row.get("quoted_clean_price"):
+                case_dict["quoted_clean_price"] = row["quoted_clean_price"]
+            elif row.get("quoted_dirty_price"):
+                case_dict["quoted_dirty_price"] = row["quoted_dirty_price"]
+
             case = BondEvaluationCase.model_validate(case_dict)
         except (PydanticValidationError, BondEngineError) as exc:
-            raise ValidationError(f"Invalid CSV bond row {idx} in {path}: {exc}") from exc
+            raise ValidationError(
+                f"Invalid CSV bond row {idx}{bond_id_note} in {path}: {exc}"
+            ) from exc
         if case.bond.bond_id in seen_ids:
             raise ValidationError(f"Duplicate bond_id {case.bond.bond_id!r} in {path}")
         seen_ids.add(case.bond.bond_id)

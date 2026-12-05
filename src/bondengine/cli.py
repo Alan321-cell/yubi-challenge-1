@@ -13,7 +13,7 @@ from bondengine import __version__
 from bondengine.batch import evaluate_cases
 from bondengine.conventions.calendars import CalendarRegistry
 from bondengine.demand import OrderBookAnalysisResult, analyze_order_book_demand
-from bondengine.errors import BondEngineError
+from bondengine.errors import BondEngineError, ValidationError
 from bondengine.io import load_bonds_file, load_curve_file, load_orderbook_file
 from bondengine.report import (
     build_deterministic_payload,
@@ -21,6 +21,33 @@ from bondengine.report import (
     payload_sha256,
     write_results_file,
 )
+
+DEFAULT_CURVE_PATH = Path("data/sample_curve.json")
+DEFAULT_ORDERBOOK_PATH = Path("data/sample_orderbook.json")
+
+
+def _resolve_optional_input_path(
+    explicit_path: Path | None,
+    *,
+    skip: bool,
+    flag_name: str,
+    default_path: Path,
+    label: str,
+) -> Path | None:
+    """Resolve an optional CLI input path; raise ValidationError if an explicit path is missing."""
+    if skip:
+        return None
+    if explicit_path is not None:
+        if not explicit_path.exists():
+            raise ValidationError(f"{flag_name} file does not exist: {explicit_path}")
+        return explicit_path
+    if default_path.exists():
+        print(
+            f"NOTE: using default sample {label} {default_path.as_posix()}",
+            file=sys.stderr,
+        )
+        return default_path
+    return None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -39,14 +66,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--curve",
         type=Path,
-        default=Path("data/sample_curve.json"),
-        help="Optional path to discount curve JSON.",
+        default=None,
+        help="Optional path to discount curve JSON (defaults to data/sample_curve.json if omitted and present).",
     )
     parser.add_argument(
         "--orderbook",
         type=Path,
-        default=Path("data/sample_orderbook.json"),
-        help="Optional path to order-book elasticity JSON.",
+        default=None,
+        help="Optional path to order-book elasticity JSON (defaults to data/sample_orderbook.json if omitted and present).",
     )
     parser.add_argument(
         "--calendars-dir",
@@ -103,9 +130,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         calendars = CalendarRegistry.from_directory(args.calendars_dir)
         cases = load_bonds_file(args.bonds)
 
-        curve = None
-        if not args.no_curve and args.curve is not None and args.curve.exists():
-            curve = load_curve_file(args.curve)
+        curve_path = _resolve_optional_input_path(
+            args.curve,
+            skip=args.no_curve,
+            flag_name="--curve",
+            default_path=DEFAULT_CURVE_PATH,
+            label="curve",
+        )
+        curve = load_curve_file(curve_path) if curve_path is not None else None
+
+        orderbook_path = _resolve_optional_input_path(
+            args.orderbook,
+            skip=args.no_orderbook,
+            flag_name="--orderbook",
+            default_path=DEFAULT_ORDERBOOK_PATH,
+            label="orderbook",
+        )
+        book = load_orderbook_file(orderbook_path) if orderbook_path is not None else None
 
         engine_mode = cast(Literal["both", "decimal", "numpy"], args.engine)
         records = evaluate_cases(
@@ -117,8 +158,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
 
         demand_res: OrderBookAnalysisResult | None = None
-        if not args.no_orderbook and args.orderbook is not None and args.orderbook.exists():
-            book = load_orderbook_file(args.orderbook)
+        if book is not None:
             ref_case = next((c for c in cases if c.bond.bond_id == book.bond_id), None)
             ref_bond = ref_case.bond if ref_case is not None else None
             ref_cal = (
