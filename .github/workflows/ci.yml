@@ -71,3 +71,26 @@ jobs:
             echo "Non-deterministic outputs/results.json across consecutive make run executions!" >&2
             exit 1
           fi
+
+  quantlib-parity:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+      - name: Install Python 3.12
+        run: uv python install 3.12
+      - name: Sync locked runtime dependencies
+        run: uv sync --locked
+      - name: Install pinned dev-only QuantLib wheel
+        run: uv pip install QuantLib==1.44
+      - name: Run QuantLib day-count and bond parity audit
+        run: uv run --locked --no-sync python tools/quantlib_parity.py --output outputs/quantlib_parity_report.md
+      - name: Upload QuantLib parity Markdown report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quantlib-parity-report
+          path: outputs/quantlib_parity_report.md
