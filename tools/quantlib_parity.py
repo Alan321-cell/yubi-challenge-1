@@ -25,10 +25,19 @@ SEED = 20261204
 DAYCOUNT_SAMPLES = 20_000
 BOND_SAMPLES = 200
 DAYCOUNT_MISMATCH_TOL = 1e-12
+FREQ_PERIODS_PER_YEAR: dict[str, int] = {
+    "ANNUAL": 1,
+    "SEMI_ANNUAL": 2,
+    "QUARTERLY": 4,
+}
 
 
 def _to_ql_date(ql: Any, d: date) -> Any:
     return ql.Date(d.day, d.month, d.year)
+
+
+def _from_ql_date(d: Any) -> date:
+    return date(d.year(), d.month(), d.dayOfMonth())
 
 
 def _run_daycount_parity(ql: Any) -> list[str]:
@@ -132,6 +141,77 @@ def _generate_bond_specs(ql: Any) -> list[dict[str, Any]]:
     return specs
 
 
+def _build_ql_schedule(ql: Any, sp: dict[str, Any]) -> Any:
+    """Build the unadjusted backward QuantLib coupon schedule for a bond spec."""
+    return ql.Schedule(
+        _to_ql_date(ql, sp["issue"]),
+        _to_ql_date(ql, sp["maturity"]),
+        sp["ql_period"],
+        ql.NullCalendar(),
+        ql.Unadjusted,
+        ql.Unadjusted,
+        ql.DateGeneration.Backward,
+        False,
+    )
+
+
+def _price_engine_and_setup(
+    ql: Any,
+    sp: dict[str, Any],
+    dc: DayCountConvention,
+    no_holiday_cal: HolidayCalendar,
+) -> tuple[Any, Any, Any]:
+    """Price the engine bond and prepare QuantLib evaluationDate and schedule."""
+    bond = BondTermSheet(
+        bond_id=f"QL-BOND-{sp['idx']:03d}",
+        face_value=Decimal("100"),
+        coupon_rate=sp["coupon"],
+        issue_date=sp["issue"],
+        maturity_date=sp["maturity"],
+        frequency=sp["freq_name"],
+        day_count=dc,
+        business_day_convention="UNADJUSTED",
+        calendar_name="NONE",
+        end_of_month=False,
+    )
+    ours = price_bond_from_yield(bond, sp["settle"], sp["yield"], calendar=no_holiday_cal)
+    ql_settle = _to_ql_date(ql, sp["settle"])
+    ql.Settings.instance().evaluationDate = ql_settle
+    sched = _build_ql_schedule(ql, sp)
+    return ours, ql_settle, sched
+
+
+def _make_parity_record(
+    sp: dict[str, Any],
+    our_clean: float,
+    our_dirty: float,
+    our_acc: float,
+    ql_clean: float,
+    ql_dirty: float,
+    ql_acc: float,
+) -> dict[str, Any]:
+    """Construct a standardized comparison record for one bond."""
+    clean_diff = abs(our_clean - ql_clean)
+    dirty_diff = abs(our_dirty - ql_dirty)
+    acc_diff = abs(our_acc - ql_acc)
+    max_price_diff = max(clean_diff, dirty_diff)
+    worst_diff = max(max_price_diff, acc_diff)
+    return {
+        "sp": sp,
+        "our_clean": our_clean,
+        "ql_clean": ql_clean,
+        "clean_diff": clean_diff,
+        "our_dirty": our_dirty,
+        "ql_dirty": ql_dirty,
+        "dirty_diff": dirty_diff,
+        "our_acc": our_acc,
+        "ql_acc": ql_acc,
+        "acc_diff": acc_diff,
+        "max_price_diff": max_price_diff,
+        "worst_diff": worst_diff,
+    }
+
+
 def _evaluate_bond_specs(
     ql: Any,
     specs: list[dict[str, Any]],
@@ -144,32 +224,7 @@ def _evaluate_bond_specs(
     discount_factory = ql_accrual_factory if ql_discount_factory is None else ql_discount_factory
     records: list[dict[str, Any]] = []
     for sp in specs:
-        bond = BondTermSheet(
-            bond_id=f"QL-BOND-{sp['idx']:03d}",
-            face_value=Decimal("100"),
-            coupon_rate=sp["coupon"],
-            issue_date=sp["issue"],
-            maturity_date=sp["maturity"],
-            frequency=sp["freq_name"],
-            day_count=dc,
-            business_day_convention="UNADJUSTED",
-            calendar_name="NONE",
-            end_of_month=False,
-        )
-        ours = price_bond_from_yield(bond, sp["settle"], sp["yield"], calendar=no_holiday_cal)
-
-        ql_settle = _to_ql_date(ql, sp["settle"])
-        ql.Settings.instance().evaluationDate = ql_settle
-        sched = ql.Schedule(
-            _to_ql_date(ql, sp["issue"]),
-            _to_ql_date(ql, sp["maturity"]),
-            sp["ql_period"],
-            ql.NullCalendar(),
-            ql.Unadjusted,
-            ql.Unadjusted,
-            ql.DateGeneration.Backward,
-            False,
-        )
+        ours, ql_settle, sched = _price_engine_and_setup(ql, sp, dc, no_holiday_cal)
         ql_accrual_dc = ql_accrual_factory(sched)
         ql_discount_dc = discount_factory(sched)
         ql_bond = ql.FixedRateBond(
@@ -183,31 +238,16 @@ def _evaluate_bond_specs(
         ql_clean = float(ql_bond.cleanPrice(float(sp["yield"]), ql_discount_dc, ql.Compounded, sp["ql_freq"]))
         ql_dirty = float(ql_bond.dirtyPrice(float(sp["yield"]), ql_discount_dc, ql.Compounded, sp["ql_freq"]))
         ql_acc = float(ql_bond.accruedAmount(ql_settle))
-
-        our_clean = float(ours.clean_price_exact)
-        our_dirty = float(ours.dirty_price_exact)
-        our_acc = float(ours.accrued_interest_exact)
-
-        clean_diff = abs(our_clean - ql_clean)
-        dirty_diff = abs(our_dirty - ql_dirty)
-        acc_diff = abs(our_acc - ql_acc)
-        max_price_diff = max(clean_diff, dirty_diff)
-        worst_diff = max(max_price_diff, acc_diff)
         records.append(
-            {
-                "sp": sp,
-                "our_clean": our_clean,
-                "ql_clean": ql_clean,
-                "clean_diff": clean_diff,
-                "our_dirty": our_dirty,
-                "ql_dirty": ql_dirty,
-                "dirty_diff": dirty_diff,
-                "our_acc": our_acc,
-                "ql_acc": ql_acc,
-                "acc_diff": acc_diff,
-                "max_price_diff": max_price_diff,
-                "worst_diff": worst_diff,
-            }
+            _make_parity_record(
+                sp=sp,
+                our_clean=float(ours.clean_price_exact),
+                our_dirty=float(ours.dirty_price_exact),
+                our_acc=float(ours.accrued_interest_exact),
+                ql_clean=ql_clean,
+                ql_dirty=ql_dirty,
+                ql_acc=ql_acc,
+            )
         )
     return records
 
@@ -249,12 +289,14 @@ def _run_bond_parity(
     """Compare 200 random mid-month fixed-rate bonds against QuantLib FixedRateBond."""
     conv_configs: list[tuple[DayCountConvention, str, Any]] = [
         (DayCountConvention.THIRTY_360_US, "ql.Thirty360(ql.Thirty360.USA)", lambda _s: ql.Thirty360(ql.Thirty360.USA)),
+        (DayCountConvention.ACT_360, "ql.Actual360()", lambda _s: ql.Actual360()),
         (DayCountConvention.ACT_365F, "ql.Actual365Fixed()", lambda _s: ql.Actual365Fixed()),
+        (DayCountConvention.ACT_ACT_ISDA, "ql.ActualActual(ql.ActualActual.ISDA)", lambda _s: ql.ActualActual(ql.ActualActual.ISDA)),
         (DayCountConvention.ACT_ACT_ICMA, "ql.ActualActual(ql.ActualActual.ISMA, schedule)", lambda s: ql.ActualActual(ql.ActualActual.ISMA, s)),
     ]
 
     lines: list[str] = [
-        f"## 2. Fixed-Rate Bond Parity ({BOND_SAMPLES} Random Mid-Month Bonds x 3 Conventions, `end_of_month=False`, `UNADJUSTED`)",
+        f"## 2. Fixed-Rate Bond Parity ({BOND_SAMPLES} Random Mid-Month Bonds x {len(conv_configs)} Conventions, `end_of_month=False`, `UNADJUSTED`)",
         "",
         "| Day Count | QuantLib Convention | Max Clean Diff | Max Dirty Diff | Max Accrued Diff | Count (> 1e-9) | Median Price Diff |",
         "| :--- | :--- | ---: | ---: | ---: | ---: | ---: |",
@@ -310,6 +352,66 @@ def _run_act365f_isma_section(
     ]
 
 
+def _run_act365f_coupon_amount_section(
+    ql: Any,
+    specs: list[dict[str, Any]],
+    no_holiday_cal: HolidayCalendar,
+) -> list[str]:
+    """Compare ACT/365F engine prices with explicit flat-coupon CashFlows.npv + ISMA discounting."""
+    records: list[dict[str, Any]] = []
+    for sp in specs:
+        ours, ql_settle, sched = _price_engine_and_setup(ql, sp, DayCountConvention.ACT_365F, no_holiday_cal)
+        sched_dates = list(sched)
+        freq_int = FREQ_PERIODS_PER_YEAR[sp["freq_name"]]
+        flat_coupon = 100.0 * float(sp["coupon"]) / freq_int
+        leg = [ql.SimpleCashFlow(flat_coupon, d) for d in sched_dates[1:]] + [
+            ql.SimpleCashFlow(100.0, sched_dates[-1])
+        ]
+        ir = ql.InterestRate(
+            float(sp["yield"]),
+            ql.ActualActual(ql.ActualActual.ISMA, sched),
+            ql.Compounded,
+            sp["ql_freq"],
+        )
+        ql_dirty = float(ql.CashFlows.npv(leg, ir, False, ql_settle, ql_settle))
+        ql_bond = ql.FixedRateBond(
+            0,
+            100.0,
+            sched,
+            [float(sp["coupon"])],
+            ql.Actual365Fixed(),
+            ql.Unadjusted,
+        )
+        ql_acc = float(ql_bond.accruedAmount(ql_settle))
+        ql_clean = ql_dirty - ql_acc
+        records.append(
+            _make_parity_record(
+                sp=sp,
+                our_clean=float(ours.clean_price_exact),
+                our_dirty=float(ours.dirty_price_exact),
+                our_acc=float(ours.accrued_interest_exact),
+                ql_clean=ql_clean,
+                ql_dirty=ql_dirty,
+                ql_acc=ql_acc,
+            )
+        )
+
+    max_clean, max_dirty, max_acc, _count_price, median_price_diff = _summarize_parity_records(records)
+    clean_gt_1e9 = sum(1 for r in records if r["clean_diff"] > 1e-9)
+    dirty_gt_1e9 = sum(1 for r in records if r["dirty_diff"] > 1e-9)
+    return [
+        "## 4. ACT/365F coupon-amount test",
+        "",
+        f"- Sample: exact same `{len(specs)}` `ACT/365F` bonds from Section 2",
+        "- QuantLib explicit leg: flat coupons `100 * coupon / freq` on each schedule payment date + `100` redemption at maturity, discounted via `ql.CashFlows.npv` with `ql.InterestRate(yield, ql.ActualActual(ql.ActualActual.ISMA, schedule), ql.Compounded, freq)` and `accruedAmount` from `ql.FixedRateBond(..., ql.Actual365Fixed())`",
+        "",
+        "| Max Clean Diff | Max Dirty Diff | Max Accrued Diff | Count Clean (> 1e-9) | Count Dirty (> 1e-9) | Median Price Diff |",
+        "| ---: | ---: | ---: | ---: | ---: | ---: |",
+        f"| `{max_clean:.3e}` | `{max_dirty:.3e}` | `{max_acc:.3e}` | `{clean_gt_1e9} / {len(records)}` | `{dirty_gt_1e9} / {len(records)}` | `{median_price_diff:.3e}` |",
+        "",
+    ]
+
+
 def _classify_settlement_date(settle_dt: date) -> tuple[bool, bool, bool]:
     """Return flags for settlement day == 31, Feb 29, and last day of February."""
     is_day_31 = settle_dt.day == 31
@@ -318,14 +420,21 @@ def _classify_settlement_date(settle_dt: date) -> tuple[bool, bool, bool]:
     return is_day_31, is_feb_29, is_last_day_of_feb
 
 
-def _run_thirty360_classification_section(records: list[dict[str, Any]]) -> list[str]:
-    """Classify 30/360 US bond mismatches (diff > 1e-9) by settlement calendar features."""
+def _thirty360_us_days(start: date, end: date) -> int:
+    """Compute exact 30/360 US day count from year_fraction_decimal."""
+    dcf = year_fraction_decimal(start, end, DayCountConvention.THIRTY_360_US)
+    return int((dcf * Decimal("360")).quantize(Decimal("1")))
+
+
+def _run_thirty360_classification_section(ql: Any, records: list[dict[str, Any]]) -> list[str]:
+    """Classify 30/360 US bond mismatches (diff > 1e-9) and report additivity diagnostics."""
     mismatches = [r for r in records if r["max_price_diff"] > 1e-9 or r["worst_diff"] > 1e-9]
     day_31_count = 0
     feb_29_count = 0
     last_feb_count = 0
     none_count = 0
     classified_rows: list[str] = []
+    additivity_rows: list[str] = []
 
     for r in mismatches:
         sp = r["sp"]
@@ -355,8 +464,20 @@ def _run_thirty360_classification_section(records: list[dict[str, Any]]) -> list
             f"| `{r['clean_diff']:.2e} / {r['dirty_diff']:.2e}` |"
         )
 
+        sched_dates = [_from_ql_date(d) for d in _build_ql_schedule(ql, sp)]
+        last_coupon_date = max(d for d in sched_dates if d <= settle_dt)
+        next_coupon_date = min(d for d in sched_dates if d > settle_dt)
+        accrued_days = _thirty360_us_days(last_coupon_date, settle_dt)
+        remaining_days = _thirty360_us_days(settle_dt, next_coupon_date)
+        sum_days = accrued_days + remaining_days
+        nominal_period_days = 360 // FREQ_PERIODS_PER_YEAR[sp["freq_name"]]
+        additivity_rows.append(
+            f"| `{last_coupon_date}` | `{settle_dt}` | `{next_coupon_date}` | `{sp['freq_name']}` "
+            f"| `{accrued_days}` | `{remaining_days}` | `{sum_days}` | `{nominal_period_days}` |"
+        )
+
     lines = [
-        "## 4. 30/360 US mismatch classification",
+        "## 5. 30/360 US mismatch classification",
         "",
         f"- Total `30/360 US` mismatches (`diff > 1e-9`): `{len(mismatches)} / {len(records)}`",
         "",
@@ -373,6 +494,16 @@ def _run_thirty360_classification_section(records: list[dict[str, Any]]) -> list
         "| :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
     ]
     lines.extend(classified_rows)
+    lines.extend(
+        [
+            "",
+            "### 30/360 US Day-Count Additivity Diagnostics",
+            "",
+            "| Last Coupon Date | Settlement | Next Coupon Date | Freq | 30/360 US Accrued Days | 30/360 US Settle-to-Next Days | Sum | Nominal Period Days (360/freq) |",
+            "| :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: |",
+        ]
+    )
+    lines.extend(additivity_rows)
     lines.append("")
     return lines
 
@@ -390,8 +521,16 @@ def build_report(ql: Any) -> str:
     specs = _generate_bond_specs(ql)
     bond_lines, results_by_dc = _run_bond_parity(ql, specs, no_holiday_cal)
     act365f_isma_lines = _run_act365f_isma_section(ql, specs, no_holiday_cal)
-    thirty360_lines = _run_thirty360_classification_section(results_by_dc[DayCountConvention.THIRTY_360_US])
-    sections = header + _run_daycount_parity(ql) + bond_lines + act365f_isma_lines + thirty360_lines
+    act365f_coupon_lines = _run_act365f_coupon_amount_section(ql, specs, no_holiday_cal)
+    thirty360_lines = _run_thirty360_classification_section(ql, results_by_dc[DayCountConvention.THIRTY_360_US])
+    sections = (
+        header
+        + _run_daycount_parity(ql)
+        + bond_lines
+        + act365f_isma_lines
+        + act365f_coupon_lines
+        + thirty360_lines
+    )
     return "\n".join(sections)
 
 
