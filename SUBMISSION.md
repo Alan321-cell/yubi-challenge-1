@@ -2,26 +2,26 @@
 **Candidate Name:** Alan Pramod
 **Institution & Roll Identifier:** VIT Bhopal University | 23BSA10149
 **GitHub Repository Link:** https://github.com/Alan321-cell/yubi-challenge-1
-**Target Commit Hash:** f1520dc9be700d89c4ea6f9785c2c76f24115897 (later commits change docs only; src/ and tests/ identical)
+**Target Commit Hash:** 8926d2baf27c7cec93923db2b9120130e3bcb766 (later commit changes docs only; src/ and tests/ identical)
 
 ## 1. Problem Definition
 Institutional debt platforms require a deterministic, high-throughput bond pricing engine handling heterogeneous term sheets, day-count conventions, holiday calendars, yield curves, and demand elasticity while remaining immune to floating-point drift and solver divergence.
 
 ## 2. Solution Approach with Usecase
-1. Submit term sheets (JSON/CSV), zero curves, holiday calendars, and order books via `make run` or `python -m bondengine --bonds ... --workers N`.
+1. Submit bonds (JSON/CSV), curves, calendars, and order books via `make run` or `python -m bondengine --bonds ... --workers N`.
 2. Pydantic v2 validates inputs (`parse_float=Decimal` blocks float leakage).
-3. Exact schedules and rational day counts feed a dual-path engine: a 34-digit `Decimal` reference path (valuation, risk, Z-spread, clearing yield) paired with a vectorized NumPy `float64` batch path.
-4. Results serialize canonically (sorted by `bond_id`, fixed decimals, zero timestamps) with an output SHA-256 hash.
+3. Exact schedules and day counts feed a 34-digit `Decimal` oracle (pricing, risk, Z-spread, clearing yield) and vectorized NumPy `float64` batch engine.
+4. Results serialize canonically (sorted `bond_id`, fixed decimals, zero timestamps) with an output SHA-256 hash.
 
-**Decision Trade-off:** Separating `Decimal` accuracy from `NumPy` throughput costs extra code surface but guarantees `<= 1e-8` parity alongside a 1,569x kernel-only speedup.
+**Trade-off:** Dual `Decimal`/`NumPy` paths add surface area while guaranteeing `<= 1e-8` parity and 1,569x kernel-only speedup.
 
 ## 3. User Interface Design
 Includes a structured terminal summary report (prices, YTM, risk, Z-spread, parity error, demand elasticity, SHA-256) and a decoupled optional Streamlit app (`src/bondengine/ui_app.py`, `[ui]` extra) for interactive price-yield curves, batch inspection, and order-book demand plots.
 
 ## 4. System Architecture & Technical Approach
-- **Conventions & Schedules (`conventions/`, `schedule.py`):** Day counts (`30/360 US` w/ Feb EOM, `30E/360`, `ACT/360`, `ACT/365F`, `ACT/ACT ISDA`, `ACT/ACT ICMA`) use exact integer `fractions.Fraction` arithmetic converted once under `DECIMAL_CONTEXT` (`prec=34, ROUND_HALF_EVEN`). Anchor-relative `add_months` avoids Feb-28/31 drift; holidays load from `data/holidays_*.json`.
+- **Conventions & Schedules (`conventions/`, `schedule.py`):** Day counts (`30/360 US` w/ Feb EOM, `30E/360`, `ACT/360`, `ACT/365F`, `ACT/ACT ISDA`, `ACT/ACT ICMA`) use `fractions.Fraction` arithmetic converted once under `DECIMAL_CONTEXT` (`prec=34, ROUND_HALF_EVEN`). Anchor-relative `add_months` avoids Feb-28/31 drift; holidays load from `data/holidays_*.json`.
 - **Pricing, Solver & Risk (`pricing.py`, `yield_solver.py`, `risk.py`, `curve.py`):** Street-convention discounting $P = \sum \text{CF}_k (1+y/f)^{-f t_k}$ with analytic $P', P''$. YTM and continuous Z-spread ($e^{-s t_k}$ over log-linear DF curves) solve via bracketed Newton-Raphson with bisection fallback.
-- **Price Elasticity of Demand (`demand.py`, `risk.py`):** Supports both (a) order-book OLS fit $Q = Q_0 (P/P_0)^\varepsilon$ with Student-$t$ 95% CI, empirical step elasticity, clearing price/yield (`solve_yield_from_price`), and $dP/dQ$; and (b) price-to-yield elasticity $-\text{ModDur} \cdot y$.
+- **Price Elasticity of Demand (`demand.py`, `risk.py`):** Computes (a) order-book OLS $Q = Q_0 (P/P_0)^\varepsilon$ with Student-$t$ 95% CI, step elasticity, clearing price/yield (`solve_yield_from_price`), and $dP/dQ$; and (b) yield elasticity $-\text{ModDur} \cdot y$.
 - **Batch Engine (`batch.py`):** Structure-of-Arrays `float64` chunks (32k rows) with `spawn` multiprocessing reassembled by original index.
 
 ## 5. Invariants, Concurrency & Edge Conditions
@@ -30,6 +30,7 @@ Proven automatically across 50 pytest/Hypothesis tests:
 - Dirty = Clean + Accrued (`<= 1e-9`), par clean == 100 on coupon dates, strict monotonicity ($P'<0$) and convexity ($P''>0$).
 - Decimal vs NumPy parity `<= 1e-8` per 100 face across 10,000+ random bonds.
 - Byte-identical SHA-256 hashes across repeated runs, shuffled inputs, chunk sizes, and 1/2/4/8 workers.
+- QuantLib 1.44 cross-check: day counts exact on 20,000 pairs; ACT/ACT ICMA and 30/360 bond prices match within 4e-13.
 - Edge cases: leap EOM (Feb 29, 1900 vs 2000), short/long stubs, ex-coupon negative accrued, matured bonds, 100Y duration, single CF, negative yields, empty/single-tier/undersubscribed books, and typed validation errors.
 
 ## 6. Empirical Benchmarks & Performance Metrics
@@ -42,7 +43,7 @@ Proven automatically across 50 pytest/Hypothesis tests:
 - **Real Term Sheets (10k cloned sample):** `cases_to_vectorized_input` `1,680.9/s` (`5.949s`), `price_vectorized_batch` `40,205.0/s` (`0.249s`), end-to-end `evaluate_cases(mode="numpy")` `1,554.0/s` (`6.435s`); schedule construction is the end-to-end bottleneck.
 
 ## 7. Trade-Off Analysis & Scalability Limits
-Pure-Python `Decimal` enforces audit precision at ~1,570x lower speed than NumPy; `spawn` pickling (344.29 MiB measured IPC payload across 31 chunks at 1M rows) caps scaling past 4 workers. **At 10x scale (10M bonds):** (1) replace IPC pickling with `multiprocessing.shared_memory`/Arrow buffers, (2) move `evaluate_vectorized_chunk` to a Rust/PyO3 SIMD kernel, and (3) stream columnar Parquet via persistent worker pools.
+Pure-Python `Decimal` trades ~1,570x speed for audit precision; `spawn` pickling (344.29 MiB IPC across 31 chunks, 1M rows) caps 4-worker scaling. **At 10x scale (10M bonds):** (1) use `multiprocessing.shared_memory`/Arrow buffers, (2) port `evaluate_vectorized_chunk` to Rust/PyO3 SIMD, and (3) stream Parquet across persistent worker pools.
 
 ## 8. AI Assistance Audit Log
 Tools: Antigravity IDE 44.9.1 with model Gemini 4 Hydrogen Extra High generated the code; Claude (Anthropic) and ChatGPT (OpenAI) advised on design and reviewed outputs. Verification: pytest, hypothesis, mypy --strict, ruff.
