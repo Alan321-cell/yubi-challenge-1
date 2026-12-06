@@ -105,7 +105,7 @@ def _price_and_deriv_numpy(
     """Evaluate vectorized `(dirty, dP/dy, d2P/dy2)` across `(N, M)` cash flows."""
     f_col = freq[:, None]
     base = 1.0 + (y / freq)[:, None]
-    active_flows = cf_times > 0.0
+    active_flows = (cf_amounts != 0.0) | (cf_times > 0.0)
     safe_times = np.where(active_flows, cf_times, 0.0)
     df = np.where(active_flows, np.power(base, -f_col * safe_times), 0.0)
     pv = cf_amounts * df

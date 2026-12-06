@@ -36,3 +36,6 @@ This log records genuine bugs, flawed assumptions, or subtle numerical/financial
 
 ### Entry 5 — Fresh-Clone Evaluator Simulation: CLI Path/Quote Robustness and Error Context
 - Found by a fresh-clone evaluator simulation on 500 unseen bonds plus 16 adversarial inputs: a missing `--curve` or `--calendars-dir` was skipped silently (exit 0), and a bond with no quote was priced at yield = coupon rate without notice. The AI-generated CLI treated absent files as optional. Fix: explicit paths now raise a typed error (exit 2), omitted paths use `data/` with a stderr NOTE, quote-less bonds print a WARNING, load errors name the `bond_id`. Guarded by `tests/test_cli_robustness.py`. A follow-up run of all 49 documented allowed values gave exit 0 for every one.
+
+### Entry 6 — Final Evaluator Audit: NumPy Zero-Time Cash Flow Masking Bug (`t_0 = 0`)
+- Found by the final evaluator-style audit on 200 unseen bonds: the NumPy kernel masked padding with `cf_times > 0.0`, dropping a real coupon due at `t = 0` (reachable under 30/360 when settlement is the 30th and the period ends on the 31st), while the Decimal path kept it; 0.444 per 100 face on one bond. Fix: mask on amount != 0 or time > 0. Earlier parity tests did not catch it because they used synthetic bullets and the 36 sample bonds. Guarded by `tests/test_numpy_zero_time_flow.py`.

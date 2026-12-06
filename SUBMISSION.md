@@ -13,7 +13,7 @@ Institutional debt platforms require a deterministic, high-throughput bond prici
 3. Exact schedules and day counts feed a 34-digit `Decimal` oracle (pricing, risk, Z-spread, clearing yield) and vectorized NumPy `float64` batch engine.
 4. Results serialize canonically (sorted `bond_id`, fixed decimals, zero timestamps) with an output SHA-256 hash.
 
-**Trade-off:** Dual `Decimal`/`NumPy` paths add surface area while guaranteeing `<= 1e-8` parity and 1,569x kernel-only speedup.
+**Trade-off:** Dual `Decimal`/`NumPy` paths add surface area with parity within 1e-8 per 100 face on tested workloads and 1,569x kernel-only speedup.
 
 ## 3. User Interface Design
 Includes a structured terminal summary report (prices, YTM, risk, Z-spread, parity error, demand elasticity, SHA-256) and a decoupled optional Streamlit app (`src/bondengine/ui_app.py`, `[ui]` extra) for interactive price-yield curves, batch inspection, and order-book demand plots.
@@ -25,7 +25,7 @@ Includes a structured terminal summary report (prices, YTM, risk, Z-spread, pari
 - **Batch Engine (`batch.py`):** Structure-of-Arrays `float64` chunks (32k rows) with `spawn` multiprocessing reassembled by original index.
 
 ## 5. Invariants, Concurrency & Edge Conditions
-Proven automatically across 50 pytest/Hypothesis tests:
+Proven automatically across 67 pytest/Hypothesis tests:
 - Round-trip `price(yield(price))` within `1e-10` from `-5%` to `+80%` yields.
 - Dirty = Clean + Accrued (`<= 1e-9`), par clean == 100 on coupon dates, strict monotonicity ($P'<0$) and convexity ($P''>0$).
 - Decimal vs NumPy parity `<= 1e-8` per 100 face across 10,000+ random bonds.

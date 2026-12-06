@@ -10,13 +10,13 @@ Design write-up: [SUBMISSION.md](SUBMISSION.md). AI usage log: [AI_LOG.md](AI_LO
 
 ## Quick Start
 
-Run the end-to-end sample evaluation locally (about 1 s of compute; the first run also builds the locked environment (about 10-15 s)):
+Single command: `make run` (about 1 s of compute; the first run also builds the locked environment (about 10-15 s)):
 
 ```bash
 make run
 ```
 
-Or run completely offline inside the production container (pinned by tag + OCI digest and SHA-256 package hashes):
+As an alternative, run completely offline inside the production container (pinned by tag + OCI digest and SHA-256 package hashes):
 
 ```bash
 docker build -t yubi-p1 . && docker run --rm --network=none yubi-p1
@@ -29,7 +29,7 @@ Expected result: evaluates all `36` sample bonds against the sample discount cur
 ## Features
 
 - **Exact `Decimal` financial oracle (`prec=34`, `ROUND_HALF_EVEN`)**: street-convention clean/dirty pricing, accrued interest, safeguarded Newton-Raphson + bisection YTM solver, analytic Macaulay/modified duration, convexity, DV01, yield elasticity, log-linear discount curve, and continuous Z-spread.
-- **Vectorized NumPy batch engine**: Structure-of-Arrays (`float64`) evaluation with bounded 32k-row chunking and index-preserving `spawn` multiprocessing parity (`<= 1e-8` per `100` face against `Decimal`).
+- **Vectorized NumPy batch engine**: Structure-of-Arrays (`float64`) evaluation with bounded 32k-row chunking and index-preserving `spawn` multiprocessing with parity within `1e-8` per `100` face on tested workloads against `Decimal`.
 - **Six exact rational (`fractions.Fraction`) day counts & JSON holiday calendars**: `30/360 US` (with Feb EOM), `30E/360`, `ACT/360`, `ACT/365F`, `ACT/ACT ISDA`, and `ACT/ACT ICMA`; data-driven `IN_RBI` and `US_SIFMA` holiday calendars plus `WEEKEND_ONLY` fallback; forward/backward schedules, EOM rolling, short/long stubs, and ex-coupon periods.
 - **Three instrument types & strict I/O**: `FIXED_BULLET`, `ZERO_COUPON`, and `AMORTIZING` bonds; JSON (`parse_float=Decimal` blocking Python `float` leakage) and CSV ingestion; canonical sorted outputs verified by SHA-256.
 - **Order-book demand elasticity**: empirical cumulative demand curve, constant-elasticity log-log OLS with Student-`t` 95% confidence interval, empirical secant step elasticity, clearing price and clearing yield, and marginal price impact (`dP/dQ`), paired with analytic yield sensitivity.
@@ -59,7 +59,7 @@ flowchart LR
 | :--- | :--- | :--- |
 | **Python 3.12 + `uv`** | Runtime & dependency locking (`uv.lock`, hashed `requirements*.lock`) | Reproducible multi-platform SHA-256 package pinning and explicit 3.12 toolchain isolation. |
 | **`decimal.Decimal`** (`prec=34`) | Exact reference pricing, accrued, solver, risk, curve | Eliminates IEEE-754 float drift on monetary amounts (`config.py` single context). |
-| **`numpy` (`float64`)** | Vectorized batch pricing & root-finding (`batch.py`) | ~1,570x kernel-only speedup over per-bond Decimal (end-to-end gain is lower; see [Large batches](#large-batches)), while agreeing within `<= 1e-8` per `100` face. |
+| **`numpy` (`float64`)** | Vectorized batch pricing & root-finding (`batch.py`) | ~1,570x kernel-only speedup over per-bond Decimal (end-to-end gain is lower; see [Large batches](#large-batches)), with parity within `1e-8` per `100` face on tested workloads. |
 | **`pydantic` v2** | Strict schema validation (`instruments.py`, `curve.py`, `demand.py`) | Rejects float leakage, NaNs, bad dates, and mismatched amortization upfront. |
 | **`pytest`, `hypothesis`, `pytest-cov`, `pytest-benchmark`** | Unit, property-based invariant, parity, and scale testing | Empirically verifies financial identities and randomized edge cases via invariant tests. |
 | **`ruff` & `mypy --strict`** | Static linting and strict type verification | Enforces clean modular interfaces and zero untyped numeric boundaries. |
@@ -84,7 +84,7 @@ flowchart LR
 
 ### Test Suite & Sample Pipeline Verification
 
-- **`65` tests passing (`make test`), `90%` coverage** (`ruff check` and `mypy --strict` clean via `make lint`), combining unit tests, closed-form/ICMA textbook fixtures (`tests/fixtures/external_bond_references.json`), CLI robustness tests (`tests/test_cli_robustness.py`), and property-based invariant tests verifying:
+- **`67` tests passing (`make test`), `91%` coverage** (`ruff check` and `mypy --strict` clean via `make lint`), combining unit tests, closed-form/ICMA textbook fixtures (`tests/fixtures/external_bond_references.json`), CLI robustness tests (`tests/test_cli_robustness.py`), zero-time NumPy flow regression tests (`tests/test_numpy_zero_time_flow.py`), and property-based invariant tests verifying:
   - Price/yield solver round-trip within `1e-10` from `-5%` to `+80%` yields.
   - `dirty = clean + accrued` (`<= 1e-9`), par clean price `== 100` on coupon dates, strict price monotonicity (`P'(y) < 0`), and convexity (`P''(y) > 0`).
   - `Decimal` vs `NumPy` batch parity `<= 1e-8` per `100` face across `10,000+` random bonds.
@@ -99,7 +99,7 @@ flowchart LR
 
 ### QuantLib 1.44 Parity (`tools/quantlib_parity.py`)
 
-`QuantLib-Python` is excluded from the locked runtime/dev environments to avoid heavy C++ wheel constraints (`tools/verify_quantlib.py` skips cleanly when QuantLib is absent); CI runs `tools/quantlib_parity.py` on Ubuntu with `QuantLib==1.44`.
+`QuantLib-Python` is excluded from the locked runtime/dev environments to avoid heavy C++ wheel constraints (`tools/verify_quantlib.py` skips cleanly when QuantLib is absent); CI runs `tools/quantlib_parity.py` on Ubuntu with `QuantLib==1.44`. Reproduce with tools/quantlib_parity.py; CI uploads the report as an artifact.
 
 | Convention | What Was Compared | Result | Note |
 | :--- | :--- | :--- | :--- |
@@ -226,6 +226,7 @@ EXAMPLE-5Y-6PCT,100,0.06,2024-01-15,2029-01-15,SEMI_ANNUAL,30/360 US,2025-07-15,
 
 ## Large batches
 
+- Timings measured on the development machine with ad-hoc scripts, not reproduced by make bench.
 - The `36`-bond sample run (`make run`) completes in `~0.6 s` CLI time (`~3 s` including env check).
 - On `500` mixed out-of-sample bonds (including monthly `30Y` bonds) with `--engine both --curve`, runtime is `43 s` (`1` worker) and `16 s` (`4` workers) because `--engine both` runs the 34-digit `Decimal` pricing, risk, and Z-spread path on every bond.
 - On `50,000` mixed out-of-sample bonds with `--engine numpy --no-curve`, runtime is `~98 s` (`1` worker) and `~94 s` (`4` workers), because schedule construction (`cases_to_vectorized_input`) is serial and only the NumPy kernel is sharded across `--workers`.
@@ -245,14 +246,14 @@ EXAMPLE-5Y-6PCT,100,0.06,2024-01-15,2029-01-15,SEMI_ANNUAL,30/360 US,2025-07-15,
    - *(b) Yield-to-Price Sensitivity* (`risk.py`): Computes analytic bond price elasticity to yield `eps_y = (dP/dy) * (y / P_dirty) = -ModifiedDuration * y`.
 2. **Street-Convention Periodic Discounting & Rounding**:
    - Coupon-bearing bonds discount remaining flows at `t_k = w + (k - 1) / f` under frequency `f`, where `w = (DCF_rem / DCF_period) / f` for regular periods (`w = DCF_rem` for stubs); zero-coupon bonds use `P = Face / (1 + y / f)^(f * t)` (`zero_compounding_frequency=2` default).
-   - Intermediate math never rounds under `prec=34, ROUND_HALF_EVEN`; outputs round strictly at reporting boundaries (prices/accrued `6 dp`, cash `2 dp`, yields/Z-spread `8 dp`).
+   - Intermediate math never rounds under `prec=34, ROUND_HALF_EVEN`; outputs round strictly at reporting boundaries (prices/accrued `6 dp`, cash `2 dp`, yields/Z-spread `8 dp`). Reported yield_rate is rounded to 8 dp, so repricing from the rounded yield can differ by up to about 6e-6 per 100 face; solver results are exact before rounding.
 3. **Curve Extrapolation & Z-Spread**: Log-linear discount factor interpolation with constant forward extrapolation beyond the longest pillar; Z-spread uses continuous compounding `exp(-s * t_k)`.
 
 ---
 
 ## Design Decisions and Trade-Offs
 
-- **Dual `Decimal` + `NumPy` engines**: Pure-Python `Decimal` (`prec=34`, explicit `DECIMAL_CONTEXT` calls avoiding global 28-digit unary-minus/in-place truncation) guarantees exact `ROUND_HALF_EVEN` audit figures while trading raw throughput (~1,570x kernel-only difference); isolating `evaluate_vectorized_chunk` in `batch.py` preserves `<= 1e-8` parity per `100` face and makes swapping in a Rust/PyO3 kernel non-invasive.
+- **Dual `Decimal` + `NumPy` engines**: Pure-Python `Decimal` (`prec=34`, explicit `DECIMAL_CONTEXT` calls avoiding global 28-digit unary-minus/in-place truncation) guarantees exact `ROUND_HALF_EVEN` audit figures while trading raw throughput (~1,570x kernel-only difference); isolating `evaluate_vectorized_chunk` in `batch.py` provides parity within `1e-8` per `100` face on tested workloads and makes swapping in a Rust/PyO3 kernel non-invasive.
 - **Zero-float JSON/input boundary**: `io.py` decodes JSON numbers with `parse_float=Decimal` and `to_decimal` rejects Python `float` instances, trading slightly slower ingestion for immunity against binary-float representation drift.
 - **ISDA first-period weighting choice**: Keeping `w = (ISDA(settle, next) / ISDA(last, next)) / f` preserves period additivity (`accrued + remaining = 1 period`) instead of switching to QuantLib's plain day ratio, which would change ACT/ACT ISDA prices.
 - **No `QuantLib-Python` runtime dependency**: Keeping QuantLib out of `pyproject.toml` and `uv.lock` avoids heavy C++ binary wheels and keeps the offline Docker image compact; QuantLib 1.44 parity runs separately in CI.
@@ -320,7 +321,7 @@ EXAMPLE-5Y-6PCT,100,0.06,2024-01-15,2029-01-15,SEMI_ANNUAL,30/360 US,2025-07-15,
 │   └── yield_solver.py
 ├── tests/
 │   ├── fixtures/external_bond_references.json
-│   └── test_*.py (16 test modules)
+│   └── test_*.py (17 test modules)
 └── tools/
     ├── generate_sample_data.py
     ├── quantlib_parity.py
