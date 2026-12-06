@@ -6,6 +6,14 @@ A deterministic, high-throughput fixed-income pricing, risk, yield-curve, and or
 
 Design write-up: [SUBMISSION.md](SUBMISSION.md). AI usage log: [AI_LOG.md](AI_LOG.md).
 
+## Submission Details
+
+- Candidate: Alan Pramod
+- Institution & Roll Number: VIT Bhopal University | 23BSA10149
+- Problem: Problem 1 - High-Precision Bond Pricing Engine
+- Repository: https://github.com/Alan321-cell/yubi-challenge-1
+- Code commit (CI-verified): 1b3248b2d419bf308155d1b90dee23efb2ab8012 (later commits change documentation only; src/ and tests/ are identical)
+
 ---
 
 ## Quick Start

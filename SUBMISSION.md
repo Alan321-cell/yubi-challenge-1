@@ -1,7 +1,11 @@
 **Submission Header:** Problem 1 - High-Precision Bond Pricing Engine
+
 **Candidate Name:** Alan Pramod
+
 **Institution & Roll Identifier:** VIT Bhopal University | 23BSA10149
+
 **GitHub Repository Link:** https://github.com/Alan321-cell/yubi-challenge-1
+
 **Target Commit Hash:** 1b3248b2d419bf308155d1b90dee23efb2ab8012 (later commit changes docs only; src/ and tests/ identical)
 
 ## 1. Problem Definition
