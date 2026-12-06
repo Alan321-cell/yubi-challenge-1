@@ -84,12 +84,14 @@ flowchart LR
 
 ### Test Suite & Sample Pipeline Verification
 
-- **`65` tests passing (`make test`), `90%` coverage** (`ruff check` and `mypy --strict` clean via `make lint`), combining unit tests, closed-form/ICMA textbook fixtures (`tests/fixtures/external_bond_references.json`), CLI robustness checks across all `49` documented allowed schema values, and property-based invariant tests verifying:
+- **`65` tests passing (`make test`), `90%` coverage** (`ruff check` and `mypy --strict` clean via `make lint`), combining unit tests, closed-form/ICMA textbook fixtures (`tests/fixtures/external_bond_references.json`), CLI robustness tests (`tests/test_cli_robustness.py`), and property-based invariant tests verifying:
   - Price/yield solver round-trip within `1e-10` from `-5%` to `+80%` yields.
   - `dirty = clean + accrued` (`<= 1e-9`), par clean price `== 100` on coupon dates, strict price monotonicity (`P'(y) < 0`), and convexity (`P''(y) > 0`).
   - `Decimal` vs `NumPy` batch parity `<= 1e-8` per `100` face across `10,000+` random bonds.
   - Byte-identical SHA-256 output across repeated runs, shuffled inputs, chunk sizes, and `1` / `2` / `4` / `8` workers.
   - `30/360` regular-period `accrued + remaining == full period` additivity (`tests/test_thirty_360_additivity.py`).
+
+  A separate one-off run of all 49 documented schema values (not part of the test suite) was accepted by the CLI.
 - **Sample run (`make run`, `36` bonds + zero curve + order book)**:
   - `EOM-LEAP-FEB29` prices at exact `100.000000`, `Decimal` vs `NumPy` `max|diff| = 7.816e-13`.
   - Order book: `clearing_price = 99.20`, `clearing_yield = 0.07364442`, OLS elasticity `-16.1507` (95% Student-`t` CI `[-17.5470, -14.7544]`).
@@ -252,7 +254,7 @@ EXAMPLE-5Y-6PCT,100,0.06,2024-01-15,2029-01-15,SEMI_ANNUAL,30/360 US,2025-07-15,
 
 - **Dual `Decimal` + `NumPy` engines**: Pure-Python `Decimal` (`prec=34`, explicit `DECIMAL_CONTEXT` calls avoiding global 28-digit unary-minus/in-place truncation) guarantees exact `ROUND_HALF_EVEN` audit figures while trading raw throughput (~1,570x kernel-only difference); isolating `evaluate_vectorized_chunk` in `batch.py` preserves `<= 1e-8` parity per `100` face and makes swapping in a Rust/PyO3 kernel non-invasive.
 - **Zero-float JSON/input boundary**: `io.py` decodes JSON numbers with `parse_float=Decimal` and `to_decimal` rejects Python `float` instances, trading slightly slower ingestion for immunity against binary-float representation drift.
-- **ISDA first-period weighting choice**: Keeping `w = (ISDA(settle, next) / ISDA(last, next)) / f` preserves period additivity (`accrued + remaining = 1 period`) instead of switching to QuantLib's plain day ratio, which would change `ACT/ACT ISDA` prices and the sample output hash.
+- **ISDA first-period weighting choice**: Keeping `w = (ISDA(settle, next) / ISDA(last, next)) / f` preserves period additivity (`accrued + remaining = 1 period`) instead of switching to QuantLib's plain day ratio, which would change ACT/ACT ISDA prices.
 - **No `QuantLib-Python` runtime dependency**: Keeping QuantLib out of `pyproject.toml` and `uv.lock` avoids heavy C++ binary wheels and keeps the offline Docker image compact; QuantLib 1.44 parity runs separately in CI.
 - **Deterministic chunked sharding**: Processing bounded `32,768`-row chunks and reassembling by original index guarantees identical outputs across `1` / `2` / `4` / `8` workers while trading extra pickling/IPC cost (`344.29 MiB` across `31` chunks at `1M` bonds).
 
